@@ -1,0 +1,227 @@
+# Product Plan: Voicebox Fork
+
+> Fork: `OffordHub/voicebox` · Based on upstream Voicebox **v0.7.0** (2026-11-27) · Working branch: `dev`
+> Last updated: 2026-11-29
+
+This plan adds our features on top of Voicebox. Everything is built on the `dev` branch and
+merged into `main` only through reviewed pull requests.
+
+---
+
+## 1. What Voicebox already gives us
+
+| Our goal | Voicebox today | Status |
+|---|---|---|
+| Multiple voice profiles / avatars | Profiles with multiple samples, avatars, personalities, effects | ✅ Keep |
+| Quick clone from one clip | Clone from an uploaded or recorded sample | ✅ Keep (becomes **Quick voice**) |
+| Stitch voices into scenes | Stories: multi-track timeline editor | ✅ Keep and extend export |
+| Transcription | Whisper (base → large/turbo), MLX on Apple Silicon | ✅ Keep |
+| Claude, Cursor, Codex and other AI tools | MCP server (`/mcp`), REST API, OpenAI-compatible `/v1/audio/speech` | ✅ Keep, document, add Claude as LLM |
+| Use Claude / OpenAI as the LLM | "Bring your own LLM" (any OpenAI-compatible endpoint) | 🟡 Works via OpenAI-compatible endpoints; add a Claude preset |
+| Docker | `docker compose up` | ✅ Keep |
+| Mac + Windows apps | Tauri desktop builds (Apple Silicon, Windows; Linux from source) | ✅ Keep |
+| Audiobook / audio export | WAV, MP3, M4B with chapters | ✅ Keep |
+| Voice design from a description | `qwen_voice_design` engine | ✅ Bonus |
+| Guided "Deep define" profile | ❌ | **Build** |
+| Style-aware sample selection | ❌ Combines *all* samples into one reference | **Build (required for Deep define)** |
+| Self-check (feedback → what to re-record) | ❌ | **Build** |
+| Numbers/dates/abbreviations spoken correctly | ❌ No text normalization | **Build** |
+| Home screen: Clone / Translate / Transcribe / Stories | ❌ Sidebar only | **Build** |
+| Translate / dub into other languages | ❌ (multilingual engines exist, no pipeline) | **Build** |
+| Scene export for video editors | ❌ Mixed-down audio only | **Build** |
+| Fine-tuning on a Deep-define profile | ❌ | **Research, later** |
+| Mobile | ❌ (on upstream roadmap) | **Later** |
+
+### Architecture refresher
+
+- `backend/`: FastAPI server on `localhost:17493`. Engines in `backend/backends/` (one class per
+  engine behind a `TTSBackend` protocol), business logic in `backend/services/`, HTTP routes in
+  `backend/routes/`, SQLite models in `backend/database/models.py`.
+- `app/`: the React interface (TanStack Router: `app/src/router.tsx`). Components per area in
+  `app/src/components/`.
+- `tauri/`: desktop shell. `web/`: browser build. `docs/`: documentation site.
+
+---
+
+## 2. Two ways to create a voice
+
+### Quick voice (exists, light polish)
+Upload or record one 10–30 s clip, as now. Intended for story characters and fast experiments.
+Add a consent checkbox ("I have permission to use this voice").
+
+### Deep define (new)
+A guided wizard that records ~47 prompts across seven sections, scoring each take:
+
+1. **Consent**: spoken statement, stored with the profile
+2. **Phonetic coverage**
+3. **Natural speech patterns**
+4. **Emotional range**: neutral, curious, enthusiastic, thoughtful, emphatic
+5. **Vocabulary diversity**: borrowed words
+6. **Numerical expression**
+7. **Natural cadence**: unscripted speech, transcribed automatically with Whisper
+
+The prompts, quality scoring and sample-selection logic were prototyped in our standalone app
+(`prompts.py`, `audio_tools.py`, `profile_store.py`) and port over directly.
+
+**Backend changes**
+
+- `ProfileSample` gains `section`, `style`, `prompt_id`, `quality_score`, `is_consent`
+  (migration in `backend/database/migrations.py`).
+- `create_voice_prompt_for_profile()` in `backend/services/profiles.py` currently concatenates
+  **every** sample. Change it to select by style, then by quality, unscripted first, capped at
+  each engine's useful reference length (~10–15 s). Profiles without tags keep today's behaviour.
+- Generation requests gain an optional `style`.
+- New endpoint for take-quality scoring, so the UI can say "too quiet / echoey / clipped" and
+  ask for a retake.
+
+**Frontend changes**: a `DeepDefineWizard` in `app/src/components/VoiceProfiles/`, reusing
+`AudioSampleRecording.tsx`; a mode choice on the new-profile form; and a Style picker on the
+generation form for Deep-define profiles.
+
+---
+
+## 3. Self-check
+
+Learns from use which part of a profile needs work.
+
+- Signals: regenerating the same or similar text (a retry), 👍/👎 with a reason.
+- Each text is tagged with the sections it leans on (numbers, borrowed words, questions or
+  exclamations, long sentences).
+- When a section passes a threshold, the profile page shows: "Numerical expression keeps
+  causing retries → redo 2 weak clips" or "→ record 6 bonus prompts".
+- Backend: a `generation_feedback` table plus `services/self_check.py` (ported from the
+  prototype). Retry detection reads the existing `generations` history.
+- Frontend: rating buttons on generations, and a "Profile health" panel with a **Go fix it**
+  button that opens the wizard at the right prompt.
+
+---
+
+## 4. Text normalization
+
+Turn `$1,250.99`, `4:15 PM`, `March 3rd, 2027`, `18.5%`, `Dr.` and `e.g.` into words before
+chunking, for every engine. Port `text_normalizer.py` to `backend/utils/text_normalize.py`,
+English first (num2words also supports other languages). Add a toggle in Generation settings,
+on by default, and show a "what will be spoken" preview in the UI.
+
+---
+
+## 5. Home screen
+
+A new `/home` route as the landing page, with five large cards:
+
+**Clone a voice** · **Speak** · **Translate / dub** · **Transcribe** · **Stories**
+
+Each card opens the existing screen (or the new Translate flow). It also shows recent profiles
+and stories. The sidebar stays for power users.
+
+---
+
+## 6. Translate / dub
+
+Pipeline, assembled mostly from parts Voicebox already has:
+
+1. **Transcribe** the source audio or video with Whisper, with timestamps per segment.
+2. **Translate** each segment with the configured LLM (local Qwen3, Claude, OpenAI...).
+3. **Speak** each segment in the target language with the *same* voice profile, using a
+   multilingual engine (Chatterbox Multilingual, 23 languages; Qwen3-TTS, 10).
+4. **Fit timing**: time-stretch each segment to its original slot (pitch-preserving stretch
+   already exists for the OpenAI `speed` parameter).
+5. **Export**: dubbed audio, SRT subtitles in both languages, and a muxed video via ffmpeg.
+
+Multi-speaker videos: map each detected speaker to a profile, either Quick voices made from
+the video itself or existing profiles.
+
+New: `services/dubbing.py`, `routes/dubbing.py`, a `DubbingTab` UI, and a task-queue job
+(the queue already exists).
+
+---
+
+## 7. Scenes for video editors
+
+Stories already mix to WAV/MP3/M4B. Add:
+
+- **Stems**: one WAV per track/character.
+- **Subtitles**: SRT/VTT generated from story items.
+- **Timeline files** for editors: FCPXML (Final Cut, DaVinci Resolve) and EDL (Premiere),
+  placing each clip at its story position.
+- A zip "scene pack" with all of the above.
+
+---
+
+## 8. Integrations
+
+Already there: the MCP server (Claude Code, Claude Desktop, Cursor, Windsurf, VS Code), the REST
+API, the OpenAI-compatible TTS API, and Docker. To add:
+
+- A **Claude preset** in Bring-your-own-LLM (Anthropic exposes an OpenAI-compatible endpoint).
+- **New MCP tools**: `translate`, `dub`, `create_story`, `export_scene`.
+- **Setup guides** for Claude Code, Codex, Cursor and Docker in one "Connect your tools" page.
+
+---
+
+## 9. Voice models and commercial use
+
+The fork's code is MIT, which allows selling. **Each model's weights have their own license**,
+so the product must only enable commercially safe models by default.
+
+| Engine | Weights license | Sellable? |
+|---|---|---|
+| Chatterbox / Chatterbox Multilingual / Turbo (Resemble AI) | MIT | ✅ (verify per model card) |
+| Qwen3-TTS, CustomVoice, VoiceDesign | Apache-2.0 | ✅ (verify per model card) |
+| Kokoro 82M | Apache-2.0 | ✅ |
+| Whisper (speech-to-text) | MIT | ✅ |
+| Qwen3 LLM (refinement) | Apache-2.0 | ✅ (verify) |
+| LuxTTS | to verify | ❓ |
+| HumeAI TADA | to verify (Llama-based) | ❓ |
+| OmniVoice | CC-BY-NC | ❌ non-commercial (already labelled upstream) |
+
+Action: add a `commercial_use` flag to the model registry (`backend/backends/__init__.py`), and a
+"commercial-safe models only" setting that is on in the product build.
+
+---
+
+## 10. Product readiness (later)
+
+- **Rebrand.** The MIT license requires keeping the copyright notice, not the name. Use our
+  own name and logo; "Voicebox" is the upstream project's name.
+- **Consent and safety.** Consent capture for both voice types, keep Chatterbox's Perth
+  watermark, and keep the upstream `RESPONSIBLE_USE.md` terms.
+- **Fine-tuning** for Deep-define profiles. Our metadata export (`file|transcript`) is the
+  standard training format. Evaluate Chatterbox fine-tuning and Qwen3-TTS LoRA once
+  30–60 min of profile audio is supported.
+- **Mobile**: a companion app that talks to a desktop or hosted server.
+- **Staying in sync with upstream.** Keep our changes in new files where possible, and merge
+  `jamiepine/voicebox` releases into `main` regularly.
+
+---
+
+## 11. Build order
+
+| Step | Deliverable | What you can try afterwards |
+|---|---|---|
+| 0 | Run Voicebox from source on the Mac Studio | The full app, running from our fork |
+| 1 | Text normalization | Numbers, dates and money read correctly in every engine |
+| 2 | Style-aware sample selection + sample tags | Better clones from multi-sample profiles |
+| 3 | Deep define wizard | Guided recording inside the app |
+| 4 | Self-check | Ratings, retry tracking, "Go fix it" |
+| 5 | Home screen | New landing page |
+| 6 | Translate / dub | Dub a clip into another language in your voice |
+| 7 | Scene export | Stems + subtitles + timeline for video editors |
+| 8 | Integration polish | Claude preset, new MCP tools, setup guides |
+| 9 | Commercial-safe model gating, rebrand | First sellable build |
+
+Steps 1–2 are small backend changes that make everything after them better. Step 3 depends
+on 2. Steps 5–8 are independent and can be reordered.
+
+### Step 0: developer setup on macOS (Apple Silicon)
+
+Needs Python **3.12** (the project pins it), `just`, `bun`, and Rust (desktop shell only).
+
+```bash
+brew install python@3.12 just bun rust
+git clone https://github.com/OffordHub/voicebox ~/Developer/voicebox
+cd ~/Developer/voicebox && git checkout dev
+just setup
+just dev-web      # backend + browser UI (no Rust needed)
+just dev          # backend + desktop app
+```
