@@ -238,6 +238,8 @@ class GenerationSettings(Base):
     max_chunk_chars = Column(Integer, nullable=False, default=800)
     crossfade_ms = Column(Integer, nullable=False, default=50)
     normalize_audio = Column(Boolean, nullable=False, default=True)
+    # Spell out numbers, money, dates, times and abbreviations before TTS
+    normalize_text = Column(Boolean, nullable=False, default=True)
     autoplay_on_generate = Column(Boolean, nullable=False, default=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
 

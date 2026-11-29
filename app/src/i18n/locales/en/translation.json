@@ -714,6 +714,7 @@
       "selectFirst": "Select a voice profile first",
       "unsupportedProfile": "This voice profile can't be used with the selected model"
     },
+    "spokenAs": "Spoken as:",
     "instruct": {
       "show": "Show delivery instructions",
       "hide": "Hide delivery instructions",
@@ -872,6 +873,10 @@
       "normalize": {
         "title": "Normalize audio",
         "description": "Adjusts output volume to a consistent level across generations."
+      },
+      "normalizeText": {
+        "title": "Spell out numbers and abbreviations",
+        "description": "Reads $1,250.99, 4:15 PM, March 3rd and Dr. as words so every engine pronounces them correctly. English only."
       },
       "autoplay": {
         "title": "Autoplay on generate",

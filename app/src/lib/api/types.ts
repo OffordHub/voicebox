@@ -268,10 +268,16 @@ export interface GenerationSettings {
   max_chunk_chars: number;
   crossfade_ms: number;
   normalize_audio: boolean;
+  normalize_text: boolean;
   autoplay_on_generate: boolean;
 }
 
 export type GenerationSettingsUpdate = Partial<GenerationSettings>;
+
+export interface TextNormalizeResponse {
+  text: string;
+  changed: boolean;
+}
 
 export interface TranscriptionRequest {
   language?: LanguageCode;

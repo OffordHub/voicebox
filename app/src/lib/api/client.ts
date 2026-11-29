@@ -50,6 +50,7 @@ import type {
   CaptureSource,
   GenerationSettings,
   GenerationSettingsUpdate,
+  TextNormalizeResponse,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -509,6 +510,13 @@ class ApiClient {
     return this.request<CaptureSettings>('/settings/captures', {
       method: 'PUT',
       body: JSON.stringify(patch),
+    });
+  }
+
+  async normalizeText(text: string, language = 'en'): Promise<TextNormalizeResponse> {
+    return this.request<TextNormalizeResponse>('/text/normalize', {
+      method: 'POST',
+      body: JSON.stringify({ text, language }),
     });
   }
 

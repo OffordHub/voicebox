@@ -439,6 +439,16 @@ async def stream_speech(
     )
 
 
+@router.post("/text/normalize", response_model=models.TextNormalizeResponse)
+async def normalize_text_preview(data: models.TextNormalizeRequest):
+    """Return *text* as it will be spoken: numbers, money, dates, times and
+    abbreviations written out as words (English only)."""
+    from ..utils.text_normalize import normalize_text_for_speech
+
+    spoken = normalize_text_for_speech(data.text, data.language)
+    return models.TextNormalizeResponse(text=spoken, changed=spoken != data.text.strip())
+
+
 @router.post("/generate/import", response_model=models.GenerationResponse)
 async def import_audio(
     file: UploadFile = File(...),

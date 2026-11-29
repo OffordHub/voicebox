@@ -43,6 +43,7 @@ def run_migrations(engine) -> None:
     _migrate_generation_versions(engine, inspector, tables)
     _migrate_capture_settings(engine, inspector, tables)
     _migrate_mcp_bindings(engine, inspector, tables)
+    _migrate_generation_settings(engine, inspector, tables)
     _normalize_storage_paths(engine, tables)
     _migrate_add_indexes(engine, tables)
 
@@ -265,6 +266,14 @@ def _migrate_capture_settings(engine, inspector, tables: set[str]) -> None:
             "custom_llm_api_key VARCHAR",
             "custom_llm_api_key",
         )
+
+
+def _migrate_generation_settings(engine, inspector, tables: set[str]) -> None:
+    if "generation_settings" not in tables:
+        return
+    columns = _get_columns(inspector, "generation_settings")
+    if "normalize_text" not in columns:
+        _add_column(engine, "generation_settings", "normalize_text BOOLEAN NOT NULL DEFAULT 1", "normalize_text")
 
 
 def _migrate_mcp_bindings(engine, inspector, tables: set[str]) -> None:

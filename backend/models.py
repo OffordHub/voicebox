@@ -323,12 +323,25 @@ class CaptureSettingsUpdate(BaseModel):
     custom_llm_api_key: Optional[str] = None
 
 
+class TextNormalizeRequest(BaseModel):
+    """Preview how text will be spoken after number/abbreviation expansion."""
+
+    text: str = Field(..., max_length=50000)
+    language: str = Field(default="en", max_length=16)
+
+
+class TextNormalizeResponse(BaseModel):
+    text: str
+    changed: bool
+
+
 class GenerationSettingsResponse(BaseModel):
     """Server-persisted defaults for the generation flow."""
 
     max_chunk_chars: int = Field(default=800, ge=100, le=5000)
     crossfade_ms: int = Field(default=50, ge=0, le=500)
     normalize_audio: bool = True
+    normalize_text: bool = True
     autoplay_on_generate: bool = True
 
     class Config:
@@ -341,6 +354,7 @@ class GenerationSettingsUpdate(BaseModel):
     max_chunk_chars: Optional[int] = Field(default=None, ge=100, le=5000)
     crossfade_ms: Optional[int] = Field(default=None, ge=0, le=500)
     normalize_audio: Optional[bool] = None
+    normalize_text: Optional[bool] = None
     autoplay_on_generate: Optional[bool] = None
 
 

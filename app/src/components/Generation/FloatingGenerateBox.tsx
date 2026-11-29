@@ -16,6 +16,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
+import { useGenerationSettings } from '@/lib/hooks/useSettings';
 import { engineSupportsInstruct } from '@/lib/constants/engines';
 import { getLanguageOptionsForEngine, type LanguageCode } from '@/lib/constants/languages';
 import { useGenerationForm } from '@/lib/hooks/useGenerationForm';
@@ -26,6 +27,7 @@ import { useGenerationStore } from '@/stores/generationStore';
 import { useStoryStore } from '@/stores/storyStore';
 import { useUIStore } from '@/stores/uiStore';
 import { EngineModelSelector, isProfileCompatibleWithEngine } from './EngineModelSelector';
+import { SpokenTextPreview } from './SpokenTextPreview';
 import { ParalinguisticInput } from './ParalinguisticInput';
 
 interface FloatingGenerateBoxProps {
@@ -138,6 +140,7 @@ export function FloatingGenerateBox({
 
   // Sync engine selection to global store so ProfileList can filter
   const watchedEngine = form.watch('engine');
+  const { settings: generationSettings } = useGenerationSettings();
   useEffect(() => {
     if (watchedEngine) {
       setSelectedEngine(watchedEngine);
@@ -520,6 +523,14 @@ export function FloatingGenerateBox({
                 </div>
               </div>
             </div>
+
+            {isExpanded && (
+              <SpokenTextPreview
+                text={form.watch('text') ?? ''}
+                language={form.watch('language') ?? 'en'}
+                enabled={generationSettings?.normalize_text ?? true}
+              />
+            )}
 
             {/* Additive instruct textarea — shown below main text when toggle is on and engine supports it */}
             <AnimatePresence>
