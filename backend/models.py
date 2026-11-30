@@ -177,6 +177,22 @@ class TranscriptionRequest(BaseModel):
     model: Optional[str] = Field(None, pattern="^(base|small|medium|large|turbo)$")
 
 
+class SamplePrepareResponse(BaseModel):
+    """A voice sample trimmed to its cleanest stretch, with a matching transcript."""
+
+    audio_base64: str
+    mime_type: str = "audio/wav"
+    transcript: Optional[str] = None
+    # ok | downloading (Whisper still downloading) | failed | skipped
+    transcript_status: str = "ok"
+    original_seconds: float
+    kept_seconds: float
+    start_seconds: float
+    end_seconds: float
+    trimmed: bool
+    notes: list[str] = []
+
+
 class TranscriptionResponse(BaseModel):
     """Response model for transcription."""
 

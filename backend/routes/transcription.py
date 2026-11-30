@@ -1,8 +1,11 @@
 """Transcription endpoints."""
 
 import asyncio
+import logging
 import tempfile
 from pathlib import Path
+
+import numpy as np
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
@@ -11,6 +14,8 @@ from ..services import transcribe
 from ..services.task_queue import create_background_task
 from ..utils.tasks import get_task_manager
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
 
 UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1MB
@@ -18,6 +23,50 @@ UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1MB
 # Same set profiles.py accepts for voice samples. librosa picks its decoder from the
 # file extension, so the temp file has to keep the uploaded one.
 ALLOWED_AUDIO_EXTS = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aac", ".webm", ".opus"}
+
+
+def _whisper_ready_or_202(model: str | None):
+    """Return ``(whisper_model, model_size)`` once the model is cached.
+
+    If it isn't downloaded yet, start the download in the background and raise
+    an HTTP 202 the frontend already understands ("downloading, try again").
+    """
+    from ..backends import WHISPER_HF_REPOS, load_stt_model
+
+    whisper_model = transcribe.get_whisper_model()
+    model_size = model if model else whisper_model.model_size
+
+    valid_sizes = list(WHISPER_HF_REPOS.keys())
+    if model_size not in valid_sizes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid model size '{model_size}'. Must be one of: {', '.join(valid_sizes)}",
+        )
+
+    already_loaded = whisper_model.is_loaded() and whisper_model.model_size == model_size
+    if not already_loaded and not whisper_model._is_model_cached(model_size):
+        progress_model_name = f"whisper-{model_size}"
+        task_manager = get_task_manager()
+
+        async def download_whisper_background():
+            try:
+                await load_stt_model(whisper_model, model_size)
+                task_manager.complete_download(progress_model_name)
+            except Exception as e:
+                task_manager.error_download(progress_model_name, str(e))
+
+        task_manager.start_download(progress_model_name)
+        create_background_task(download_whisper_background())
+
+        raise HTTPException(
+            status_code=202,
+            detail={
+                "message": f"Whisper model {model_size} is being downloaded. Please wait and try again.",
+                "model_name": progress_model_name,
+                "downloading": True,
+            },
+        )
+    return whisper_model, model_size
 
 
 @router.post("/transcribe", response_model=models.TranscriptionResponse)
@@ -38,7 +87,6 @@ async def transcribe_audio(
     stt_path = tmp_path
     try:
         from ..utils.audio import load_audio, save_audio
-        from ..backends import WHISPER_HF_REPOS, load_stt_model
 
         audio, sr = await asyncio.to_thread(load_audio, tmp_path)
         duration = len(audio) / sr
@@ -54,39 +102,8 @@ async def transcribe_audio(
             stt_path = f"{tmp_path}.stt.wav"
             await asyncio.to_thread(save_audio, audio, stt_path, sr)
 
-        whisper_model = transcribe.get_whisper_model()
-        model_size = model if model else whisper_model.model_size
-
-        valid_sizes = list(WHISPER_HF_REPOS.keys())
-        if model_size not in valid_sizes:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid model size '{model_size}'. Must be one of: {', '.join(valid_sizes)}",
-            )
-
-        already_loaded = whisper_model.is_loaded() and whisper_model.model_size == model_size
-        if not already_loaded and not whisper_model._is_model_cached(model_size):
-            progress_model_name = f"whisper-{model_size}"
-            task_manager = get_task_manager()
-
-            async def download_whisper_background():
-                try:
-                    await load_stt_model(whisper_model, model_size)
-                    task_manager.complete_download(progress_model_name)
-                except Exception as e:
-                    task_manager.error_download(progress_model_name, str(e))
-
-            task_manager.start_download(progress_model_name)
-            create_background_task(download_whisper_background())
-
-            raise HTTPException(
-                status_code=202,
-                detail={
-                    "message": f"Whisper model {model_size} is being downloaded. Please wait and try again.",
-                    "model_name": progress_model_name,
-                    "downloading": True,
-                },
-            )
+        whisper_model, model_size = _whisper_ready_or_202(model)
+        from ..backends import load_stt_model
 
         await load_stt_model(whisper_model, model_size)
         text = await whisper_model.transcribe(stt_path, language, model_size)
@@ -104,3 +121,83 @@ async def transcribe_audio(
         Path(tmp_path).unlink(missing_ok=True)
         if stt_path != tmp_path:
             Path(stt_path).unlink(missing_ok=True)
+
+
+@router.post("/samples/prepare", response_model=models.SamplePrepareResponse)
+async def prepare_sample(
+    file: UploadFile = File(...),
+    language: str | None = Form(None),
+    model: str | None = Form(None),
+    transcribe_audio: bool = Form(True, alias="transcribe"),
+):
+    """Trim a voice sample to its cleanest 8-20 s, cut only at pauses, and
+    transcribe exactly what was kept.
+
+    Zero-shot cloners that read the sample's transcript speak any words the
+    transcript is missing before the requested text, so the audio returned
+    here and its transcript always cover the same words. The client reviews
+    the transcript, then saves the returned audio as the profile sample.
+    """
+    import base64
+    import io
+
+    import soundfile as sf
+
+    from ..utils.audio import load_audio, save_audio
+    from ..utils.sample_prep import prepare_reference_sample
+
+    uploaded_ext = Path(file.filename or "").suffix.lower()
+    file_suffix = uploaded_ext if uploaded_ext in ALLOWED_AUDIO_EXTS else ".wav"
+    with tempfile.NamedTemporaryFile(suffix=file_suffix, delete=False) as tmp:
+        while chunk := await file.read(UPLOAD_CHUNK_SIZE):
+            tmp.write(chunk)
+        tmp_path = tmp.name
+
+    kept_path = f"{tmp_path}.kept.wav"
+    try:
+        try:
+            audio, sr = await asyncio.to_thread(load_audio, tmp_path)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Could not read audio: {e}") from e
+
+        audio = audio - float(np.mean(audio)) if audio.size else audio
+        peak = float(np.abs(audio).max()) if audio.size else 0.0
+        if peak > 0.95:
+            audio = audio * (0.95 / peak)
+
+        prepared = await asyncio.to_thread(prepare_reference_sample, audio, sr)
+        await asyncio.to_thread(save_audio, prepared.audio, kept_path, prepared.sample_rate)
+
+        transcript, status = None, "skipped"
+        if transcribe_audio:
+            try:
+                from ..backends import load_stt_model
+
+                whisper_model, model_size = _whisper_ready_or_202(model)
+                await load_stt_model(whisper_model, model_size)
+                transcript = (await whisper_model.transcribe(kept_path, language, model_size)).strip()
+                status = "ok"
+            except HTTPException as e:
+                if e.status_code != 202:
+                    raise
+                status = "downloading"
+            except Exception:
+                logger.exception("Transcribing prepared sample failed")
+                status = "failed"
+
+        buf = io.BytesIO()
+        sf.write(buf, prepared.audio, prepared.sample_rate, format="WAV", subtype="PCM_16")
+        return models.SamplePrepareResponse(
+            audio_base64=base64.b64encode(buf.getvalue()).decode("ascii"),
+            transcript=transcript,
+            transcript_status=status,
+            original_seconds=prepared.original_seconds,
+            kept_seconds=prepared.kept_seconds,
+            start_seconds=prepared.start_seconds,
+            end_seconds=prepared.end_seconds,
+            trimmed=prepared.trimmed,
+            notes=prepared.notes,
+        )
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
+        Path(kept_path).unlink(missing_ok=True)

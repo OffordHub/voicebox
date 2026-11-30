@@ -274,6 +274,19 @@ export interface GenerationSettings {
 
 export type GenerationSettingsUpdate = Partial<GenerationSettings>;
 
+export interface SamplePrepareResponse {
+  audio_base64: string;
+  mime_type: string;
+  transcript: string | null;
+  transcript_status: 'ok' | 'downloading' | 'failed' | 'skipped';
+  original_seconds: number;
+  kept_seconds: number;
+  start_seconds: number;
+  end_seconds: number;
+  trimmed: boolean;
+  notes: string[];
+}
+
 export interface TextNormalizeResponse {
   text: string;
   changed: boolean;

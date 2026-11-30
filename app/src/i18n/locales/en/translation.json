@@ -349,7 +349,7 @@
   },
   "audioSample": {
     "chooseFile": "Choose File",
-    "uploadHint": "Click to choose a file or drag and drop. Maximum duration: 30 seconds.",
+    "uploadHint": "Click to choose a file or drag and drop. The cleanest 10–20 seconds are kept automatically.",
     "fileUploaded": "File uploaded",
     "fileLabel": "File: {{name}}",
     "play": "Play",
@@ -358,13 +358,13 @@
     "transcribing": "Transcribing…",
     "remove": "Remove",
     "startRecording": "Start Recording",
-    "recordHint": "Click to start recording. Maximum duration: 30 seconds.",
+    "recordHint": "Click to start recording. Speak naturally for up to 45 seconds; the cleanest 10–20 seconds are kept automatically.",
     "stopRecording": "Stop Recording",
     "remaining": "{{time}} remaining",
     "recordingComplete": "Recording complete",
     "recordAgain": "Record Again",
     "startCapture": "Start Capture",
-    "systemHint": "Capture audio from your system. Maximum duration: 30 seconds.",
+    "systemHint": "Capture audio from your system for up to 45 seconds; the cleanest 10–20 seconds are kept automatically.",
     "stopCapture": "Stop Capture",
     "captureComplete": "Capture complete",
     "captureAgain": "Capture Again"
@@ -1333,5 +1333,13 @@
     "retry": "Try again",
     "retrying": "Trying…",
     "openSettings": "Open privacy settings"
+  },
+  "samplePrep": {
+    "preparing": "Finding the cleanest part of your recording and transcribing it…",
+    "kept": "Kept the best {{kept}} s of {{original}} s, cut at natural pauses.",
+    "keptAll": "Kept all {{kept}} s of your recording.",
+    "reviewTranscript": "Check that the transcript matches exactly what's said in the clip, then save. Any mismatch can make the voice say extra words.",
+    "whisperDownloading": "The transcription model is still downloading. Type exactly what's said in the clip, or click Transcribe in a minute.",
+    "typeTranscript": "Type exactly what's said in the clip before saving."
   }
 }

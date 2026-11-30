@@ -26,11 +26,13 @@ import { useAudioPlayer } from '@/lib/hooks/useAudioPlayer';
 import { useAudioRecording } from '@/lib/hooks/useAudioRecording';
 import { useAddSample, useProfile } from '@/lib/hooks/useProfiles';
 import { useSystemAudioCapture } from '@/lib/hooks/useSystemAudioCapture';
+import { useSamplePreparation } from '@/lib/hooks/useSamplePreparation';
 import { useTranscription } from '@/lib/hooks/useTranscription';
 import { usePlatform } from '@/platform/PlatformContext';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
 import { AudioSampleUpload } from './AudioSampleUpload';
+import { SamplePrepNotice } from './SamplePrepNotice';
 
 const sampleSchema = z.object({
   file: z.instanceof(File, { message: 'Please select an audio file' }),
@@ -52,6 +54,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   const platform = usePlatform();
   const addSample = useAddSample();
   const transcribe = useTranscription();
+  const samplePrep = useSamplePreparation();
   const { data: profile } = useProfile(profileId);
   const { toast } = useToast();
   const [mode, setMode] = useState<'upload' | 'record' | 'system'>('upload');
@@ -74,7 +77,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
     stopRecording,
     cancelRecording,
   } = useAudioRecording({
-    maxDurationSeconds: 29,
+    maxDurationSeconds: 45,
     onRecordingComplete: (blob, recordedDuration) => {
       // Convert blob to File object
       const file = new File([blob], `recording-${Date.now()}.webm`, {
@@ -84,7 +87,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
       if (recordedDuration !== undefined) {
         file.recordedDuration = recordedDuration;
       }
-      form.setValue('file', file, { shouldValidate: true });
+      void acceptSampleFile(file);
       toast({
         title: 'Recording complete',
         description: 'Audio has been recorded successfully.',
@@ -101,7 +104,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
     stopRecording: stopSystemRecording,
     cancelRecording: cancelSystemRecording,
   } = useSystemAudioCapture({
-    maxDurationSeconds: 29,
+    maxDurationSeconds: 45,
     onRecordingComplete: (blob, recordedDuration) => {
       // Convert blob to File object
       const file = new File([blob], `system-audio-${Date.now()}.wav`, {
@@ -111,7 +114,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
       if (recordedDuration !== undefined) {
         file.recordedDuration = recordedDuration;
       }
-      form.setValue('file', file, { shouldValidate: true });
+      void acceptSampleFile(file);
       toast({
         title: 'System audio captured',
         description: 'Audio has been captured successfully.',
@@ -140,6 +143,15 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
       });
     }
   }, [systemRecordingError, toast]);
+
+  // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
+  async function acceptSampleFile(file: File) {
+    const prepared = await samplePrep.prepare(file, profile?.language);
+    form.setValue('file', prepared ? prepared.file : file, { shouldValidate: true });
+    if (prepared?.transcript) {
+      form.setValue('referenceText', prepared.transcript, { shouldValidate: true });
+    }
+  }
 
   async function handleTranscribe() {
     const file = form.getValues('file');
@@ -192,6 +204,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   function handleOpenChange(newOpen: boolean) {
     if (!newOpen) {
       form.reset();
+      samplePrep.reset();
       setMode('upload');
       if (isRecording) {
         cancelRecording();
@@ -211,6 +224,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
       cancelSystemRecording();
     }
     form.resetField('file');
+    samplePrep.reset();
     cleanupAudio();
   }
 
@@ -258,7 +272,14 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
                   render={({ field: { onChange, name } }) => (
                     <AudioSampleUpload
                       file={selectedFile}
-                      onFileChange={onChange}
+                      onFileChange={(f) => {
+                        if (f) {
+                          void acceptSampleFile(f);
+                        } else {
+                          samplePrep.reset();
+                          onChange(f);
+                        }
+                      }}
                       onTranscribe={handleTranscribe}
                       onPlayPause={handlePlayPause}
                       isPlaying={isPlaying}
@@ -313,6 +334,8 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
                 </TabsContent>
               )}
             </Tabs>
+
+            <SamplePrepNotice isPreparing={samplePrep.isPreparing} result={samplePrep.result} />
 
             <FormField
               control={form.control}

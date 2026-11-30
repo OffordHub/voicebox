@@ -50,6 +50,7 @@ import {
   useUploadAvatar,
 } from '@/lib/hooks/useProfiles';
 import { useSystemAudioCapture } from '@/lib/hooks/useSystemAudioCapture';
+import { useSamplePreparation } from '@/lib/hooks/useSamplePreparation';
 import { useTranscription } from '@/lib/hooks/useTranscription';
 import { useUnavailableEngines } from '@/lib/hooks/useUnavailableEngines';
 import { convertToWav, formatAudioDuration, getAudioDuration } from '@/lib/utils/audio';
@@ -58,6 +59,7 @@ import { useServerStore } from '@/stores/serverStore';
 import { type ProfileFormDraft, useUIStore } from '@/stores/uiStore';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
+import { SamplePrepNotice } from './SamplePrepNotice';
 import { AudioSampleUpload } from './AudioSampleUpload';
 import { SampleList } from './SampleList';
 
@@ -153,6 +155,7 @@ export function ProfileForm() {
   const uploadAvatar = useUploadAvatar();
   const deleteAvatar = useDeleteAvatar();
   const transcribe = useTranscription();
+  const samplePrep = useSamplePreparation();
   const { toast } = useToast();
   const [voiceSource, setVoiceSource] = useState<'clone' | 'builtin' | 'design'>('clone');
   const [designPrompt, setDesignPrompt] = useState<string>('');
@@ -238,7 +241,7 @@ export function ProfileForm() {
     stopRecording,
     cancelRecording,
   } = useAudioRecording({
-    maxDurationSeconds: 29,
+    maxDurationSeconds: 45,
     onRecordingComplete: (blob, recordedDuration) => {
       const file = new File([blob], `recording-${Date.now()}.webm`, {
         type: blob.type || 'audio/webm',
@@ -247,7 +250,7 @@ export function ProfileForm() {
       if (recordedDuration !== undefined) {
         file.recordedDuration = recordedDuration;
       }
-      form.setValue('sampleFile', file, { shouldValidate: true });
+      void acceptSampleFile(file);
       toast({
         title: t('profileForm.toast.recordingComplete'),
         description: t('profileForm.toast.recordingCompleteDescription'),
@@ -264,7 +267,7 @@ export function ProfileForm() {
     stopRecording: stopSystemRecording,
     cancelRecording: cancelSystemRecording,
   } = useSystemAudioCapture({
-    maxDurationSeconds: 29,
+    maxDurationSeconds: 45,
     onRecordingComplete: (blob, recordedDuration) => {
       const file = new File([blob], `system-audio-${Date.now()}.wav`, {
         type: blob.type || 'audio/wav',
@@ -273,7 +276,7 @@ export function ProfileForm() {
       if (recordedDuration !== undefined) {
         file.recordedDuration = recordedDuration;
       }
-      form.setValue('sampleFile', file, { shouldValidate: true });
+      void acceptSampleFile(file);
       toast({
         title: t('profileForm.toast.systemAudioCaptured'),
         description: t('profileForm.toast.systemAudioCapturedDescription'),
@@ -416,6 +419,15 @@ export function ProfileForm() {
       setSelectedPresetVoiceId('');
     }
   }, [presetVoices, selectedPresetVoiceId]);
+  // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
+  async function acceptSampleFile(file: File) {
+    const prepared = await samplePrep.prepare(file, form.getValues('language'));
+    form.setValue('sampleFile', prepared ? prepared.file : file, { shouldValidate: true });
+    if (prepared?.transcript) {
+      form.setValue('referenceText', prepared.transcript, { shouldValidate: true });
+    }
+  }
+
   async function handleTranscribe() {
     const file = form.getValues('sampleFile');
     if (!file) {
@@ -449,6 +461,7 @@ export function ProfileForm() {
       cancelSystemRecording();
     }
     form.resetField('sampleFile');
+    samplePrep.reset();
     cleanupAudio();
   }
 
@@ -814,6 +827,7 @@ export function ProfileForm() {
       // Clear draft and reset form on success
       setProfileFormDraft(null);
       form.reset();
+      samplePrep.reset();
       setDesignPrompt('');
       setEditingProfileId(null);
       setOpen(false);
@@ -1098,7 +1112,14 @@ export function ProfileForm() {
                                 render={({ field: { onChange, name } }) => (
                                   <AudioSampleUpload
                                     file={selectedFile}
-                                    onFileChange={onChange}
+                                    onFileChange={(f) => {
+                                      if (f) {
+                                        void acceptSampleFile(f);
+                                      } else {
+                                        samplePrep.reset();
+                                        onChange(f);
+                                      }
+                                    }}
                                     onTranscribe={handleTranscribe}
                                     onPlayPause={handlePlayPause}
                                     isPlaying={isPlaying}
@@ -1158,6 +1179,11 @@ export function ProfileForm() {
                               </TabsContent>
                             )}
                           </Tabs>
+
+                          <SamplePrepNotice
+                            isPreparing={samplePrep.isPreparing}
+                            result={samplePrep.result}
+                          />
 
                           <FormField
                             control={form.control}

@@ -1,10 +1,34 @@
-# Product Plan: Voicebox Fork
+# Product Plan: Vocaloom
+
+> **Vocaloom**, a voice and conversation studio, built on a fork of Voicebox.
 
 > Fork: `OffordHub/voicebox` · Based on upstream Voicebox **v0.7.0** (2026-11-27) · Working branch: `dev`
-> Last updated: 2026-11-29
+> Last updated: 2026-11-30
 
 This plan adds our features on top of Voicebox. Everything is built on the `dev` branch and
 merged into `main` only through reviewed pull requests.
+
+
+## 0. Decisions so far
+
+| Topic | Decision |
+|---|---|
+| Product name | **Vocaloom** (positioning: a voice and conversation studio) |
+| A voice | **Persona**, created either as a **Quick Persona** (one clip) or a **Detailed Persona** (guided, multi-section) |
+| Stories | Renamed **Scenes** |
+| New section | **Conversations**: capture, speaker split, summaries |
+| App shell | "Vocaloom" at the top left; "Account Name" with a settings icon at the top right |
+| Consent | Required checkbox with a stored timestamp ("This is my voice" or "I have this person's permission"); Detailed Personas also keep a spoken consent clip. Wording to be reviewed by a lawyer before sale |
+| Export | Choose **full mixed soundtrack** or **one file per character**; clips numbered in order |
+
+### Build order (agreed 2026-11-30)
+1. Fix stray words at the start of generations (clean samples) ✅ in progress
+2. App shell and naming (Vocaloom, Account Name, Personas, Scenes)
+3. Scene editor: script box, edit lines, cut/duplicate, fade handles, clip volume, effects panel, export
+4. Quick vs Detailed Personas (with style-aware sample selection)
+5. Conversations
+6. Emotion palette (drag an emotion onto words)
+7. Voice Color Mixer (calibrated from the Persona's own voice)
 
 ---
 
@@ -225,3 +249,63 @@ just setup
 just dev-web      # backend + browser UI (no Rust needed)
 just dev          # backend + desktop app
 ```
+
+---
+
+## 12. Clean voice samples (stray-word fix)
+
+Qwen3-TTS clones by continuing from the sample audio plus its transcript. When the two
+don't match, it speaks the missing words before the requested text. Fix:
+
+- `POST /samples/prepare` keeps the cleanest 8–20 s of a recording, cut only at pauses
+  (partial words at the edges dropped, long pauses shortened, silent buffer added), then
+  transcribes exactly the kept audio.
+- The app runs it automatically after recording or uploading and pre-fills the transcript
+  for review. Recordings can be up to 45 s.
+- Saved samples keep 0.4 s of trailing silence so the model doesn't run on from the last
+  word.
+
+## 13. Conversations
+
+Record or import a conversation, meeting or dictation. Split by speaker (Person 1, Person 2…)
+with an on-device diarization model, transcribe, and summarize with the configured LLM.
+Tasks: summary, action items, decisions, follow-up email, Q&A. List sorted by date, with
+favorite and pin. Turn a speaker into a Persona (with a consent check) and import a
+conversation into a Scene. Candidate diarization: sherpa-onnx / pyannote segmentation
+(check model licenses).
+
+## 14. Scene editor upgrades
+
+- Script box: paste `Name: line` text and the timeline is built with each line on the
+  right Persona.
+- Edit a line's text in place, then regenerate that clip.
+- Cut/split and duplicate clips; drag fade handles on clip edges; per-clip volume
+  (`story_items.volume` already exists).
+- Effects as a side panel in the editor, not a separate page.
+- Emotion palette: drag an emotion onto a word and stretch it over a range. Start
+  per line, then per word range (regenerate the span and crossfade it in).
+- Export: full mix or one file per character, plus numbered clips named with their start
+  times (iMovie can't import timelines), and FCPXML/EDL plus SRT for Final Cut, Resolve
+  and Premiere.
+
+## 15. Voice Color Mixer
+
+Sliders, grouped into fundamentals, detail, delivery and text, to sculpt a Persona's voice
+and hear changes immediately.
+
+- **Instant (DSP)**: pitch, depth (formants), resonance, brightness/warmth, nasality,
+  sibilance, clarity, breathiness, raspiness, vocal fry, vibrato, pitch variation, speed.
+  Uses the WORLD vocoder (pitch, spectral envelope and aperiodicity as separate layers;
+  MIT licence) plus EQ.
+- **Regenerate**: energy, expressiveness, emotion, confidence, friendliness, emphasis,
+  rhythm, stability. Mapped to engine parameters, or to written delivery instructions
+  for Qwen3-TTS.
+- **Text**: pausing and conversational quality, via the local LLM rewrite.
+- **Calibration**: when a Persona is created, the voice is analysed and each slider's home
+  position is set to where that voice measures. Moves are relative to it, with "Reset to my
+  voice".
+- **Variants**: saved mixes linked to the parent Persona ("Ryan – Deeper"), usable anywhere
+  a Persona is.
+- Big changes can be applied to the reference audio before cloning, rather than to the
+  output, for more natural results.
+

@@ -51,6 +51,7 @@ import type {
   GenerationSettings,
   GenerationSettingsUpdate,
   TextNormalizeResponse,
+  SamplePrepareResponse,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -511,6 +512,21 @@ class ApiClient {
       method: 'PUT',
       body: JSON.stringify(patch),
     });
+  }
+
+  async prepareSample(file: File, language?: string): Promise<SamplePrepareResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (language) formData.append('language', language);
+    const response = await fetch(`${this.getBaseUrl()}/samples/prepare`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null);
+      throw new Error(detail?.detail ?? `Sample preparation failed (${response.status})`);
+    }
+    return response.json();
   }
 
   async normalizeText(text: string, language = 'en'): Promise<TextNormalizeResponse> {
