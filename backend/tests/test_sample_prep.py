@@ -138,8 +138,11 @@ def test_prepare_endpoint_returns_trimmed_audio_and_transcript(client):
     assert body["trimmed"] is True
     audio, sr = sf.read(io.BytesIO(base64.b64decode(body["audio_base64"])))
     assert abs(len(audio) / sr - body["kept_seconds"]) < 0.05
-    # Whisper heard exactly the audio that is returned, not the full take.
-    assert abs(client.calls["seconds"] - body["kept_seconds"]) < 0.05
+    # Whisper heard only the kept window (as recorded, without the added
+    # silent buffers), not the full take.
+    window = body["end_seconds"] - body["start_seconds"]
+    assert abs(client.calls["seconds"] - window) < 0.05
+    assert client.calls["seconds"] < body["original_seconds"] - 10
 
 
 def test_prepare_endpoint_without_transcription(client):
@@ -184,3 +187,47 @@ def test_saving_keeps_a_trailing_buffer():
     tail = saved[-int(SR * 0.35):]
     assert np.abs(tail).max() < 1e-4
     assert len(saved) <= len(r.audio)
+
+
+def test_transcription_audio_has_no_digital_silence_padding():
+    r = prepare_reference_sample(_long_take(), SR)
+    assert r.transcription_audio is not None
+    # Same window, without the zero-filled buffers added to the saved audio.
+    assert np.abs(r.transcription_audio[: int(SR * 0.1)]).max() > 0
+    assert np.abs(r.transcription_audio[-int(SR * 0.1):]).max() > 0
+    assert abs(len(r.transcription_audio) / SR - (r.end_seconds - r.start_seconds)) < 0.05
+
+
+def test_prepare_endpoint_strips_whisper_loops(client, monkeypatch):
+    from backend.routes import transcription
+
+    class LoopingWhisper:
+        async def transcribe(self, path, language, model_size):
+            return "Daddy, can we play dolls?" + " airplane" * 30
+
+    monkeypatch.setattr(transcription, "_whisper_ready_or_202", lambda m: (LoopingWhisper(), "turbo"))
+    resp = client.post(
+        "/samples/prepare",
+        files={"file": ("take.wav", _wav_bytes(_long_take()), "audio/wav")},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["transcript"] == "Daddy, can we play dolls?"
+
+
+def test_prepare_endpoint_prefers_dictation_whisper_model(client, monkeypatch):
+    from backend.routes import transcription
+
+    seen = {}
+
+    class Whisper:
+        async def transcribe(self, path, language, model_size):
+            return "ok"
+
+    def ready(m):
+        seen["model"] = m
+        return Whisper(), m or "base"
+
+    monkeypatch.setattr(transcription, "_preferred_stt_model", lambda: "turbo")
+    monkeypatch.setattr(transcription, "_whisper_ready_or_202", ready)
+    client.post("/samples/prepare", files={"file": ("t.wav", _wav_bytes(_long_take()), "audio/wav")})
+    assert seen["model"] == "turbo"

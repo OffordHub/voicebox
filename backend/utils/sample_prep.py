@@ -42,6 +42,11 @@ class PreparedSample:
     start_seconds: float
     end_seconds: float
     notes: list[str] = field(default_factory=list)
+    # The chosen window as recorded (natural room tone, no added digital
+    # silence). Transcribe this, not ``audio``: Whisper tends to hallucinate
+    # looping words ("airplane airplane ...") over pure digital silence. It
+    # holds exactly the same words as ``audio``.
+    transcription_audio: np.ndarray | None = None
 
     @property
     def trimmed(self) -> bool:
@@ -135,7 +140,8 @@ def prepare_reference_sample(
     voiced = np.where(speech)[0]
     if len(voiced) == 0:
         return PreparedSample(audio, sr, original, original, 0.0, original,
-                              ["No clear speech detected. Try recording closer to the microphone."])
+                              ["No clear speech detected. Try recording closer to the microphone."],
+                              transcription_audio=audio)
 
     # Phrase boundaries: the middle of every pause long enough to be a real gap.
     # The start and end of the recording count only when they are silent, so a
@@ -215,4 +221,5 @@ def prepare_reference_sample(
         start_seconds=round(a * FRAME_S, 2),
         end_seconds=round(b * FRAME_S, 2),
         notes=notes,
+        transcription_audio=audio[a * n:b * n].copy(),
     )

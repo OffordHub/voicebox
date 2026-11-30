@@ -123,6 +123,23 @@ async def transcribe_audio(
             Path(stt_path).unlink(missing_ok=True)
 
 
+def _preferred_stt_model() -> str | None:
+    """The Whisper size chosen for dictation (default "turbo"). The transcript
+    of a voice sample has to match the audio word for word, so prefer it over
+    the small "base" model the STT backend starts with."""
+    try:
+        from ..database import get_db
+        from ..services.settings import get_capture_settings
+
+        db = next(get_db())
+        try:
+            return get_capture_settings(db).stt_model
+        finally:
+            db.close()
+    except Exception:
+        return None
+
+
 @router.post("/samples/prepare", response_model=models.SamplePrepareResponse)
 async def prepare_sample(
     file: UploadFile = File(...),
@@ -166,16 +183,24 @@ async def prepare_sample(
             audio = audio * (0.95 / peak)
 
         prepared = await asyncio.to_thread(prepare_reference_sample, audio, sr)
-        await asyncio.to_thread(save_audio, prepared.audio, kept_path, prepared.sample_rate)
+        # Transcribe the window as recorded (room tone intact), not the padded
+        # copy: Whisper loops on stretches of pure digital silence.
+        await asyncio.to_thread(
+            save_audio, prepared.transcription_audio, kept_path, prepared.sample_rate
+        )
 
         transcript, status = None, "skipped"
         if transcribe_audio:
             try:
                 from ..backends import load_stt_model
 
-                whisper_model, model_size = _whisper_ready_or_202(model)
+                from ..services.refinement import collapse_repetitive_artifacts
+
+                whisper_model, model_size = _whisper_ready_or_202(model or _preferred_stt_model())
                 await load_stt_model(whisper_model, model_size)
-                transcript = (await whisper_model.transcribe(kept_path, language, model_size)).strip()
+                raw = await whisper_model.transcribe(kept_path, language, model_size)
+                # Safety net for Whisper's looping hallucinations.
+                transcript = collapse_repetitive_artifacts(raw).strip()
                 status = "ok"
             except HTTPException as e:
                 if e.status_code != 202:
