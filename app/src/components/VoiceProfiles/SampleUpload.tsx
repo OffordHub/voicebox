@@ -335,7 +335,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
               )}
             </Tabs>
 
-            <SamplePrepNotice isPreparing={samplePrep.isPreparing} result={samplePrep.result} />
+            <SamplePrepNotice isPreparing={samplePrep.isPreparing} result={samplePrep.result} error={samplePrep.error} />
 
             <FormField
               control={form.control}

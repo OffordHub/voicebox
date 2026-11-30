@@ -1336,10 +1336,11 @@
   },
   "samplePrep": {
     "preparing": "Finding the cleanest part of your recording and transcribing it…",
-    "kept": "Kept the best {{kept}} s of {{original}} s, cut at natural pauses.",
+    "kept": "Kept the best {{kept}} s of {{original}} s.",
     "keptAll": "Kept all {{kept}} s of your recording.",
     "reviewTranscript": "Check that the transcript matches exactly what's said in the clip, then save. Any mismatch can make the voice say extra words.",
     "whisperDownloading": "The transcription model is still downloading. Type exactly what's said in the clip, or click Transcribe in a minute.",
-    "typeTranscript": "Type exactly what's said in the clip before saving."
+    "typeTranscript": "Type exactly what's said in the clip before saving.",
+    "failed": "Couldn't trim this recording automatically. Recordings over 30 seconds can't be saved untrimmed, so please try again or record a shorter take."
   }
 }

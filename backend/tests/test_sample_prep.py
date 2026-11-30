@@ -231,3 +231,42 @@ def test_prepare_endpoint_prefers_dictation_whisper_model(client, monkeypatch):
     monkeypatch.setattr(transcription, "_whisper_ready_or_202", ready)
     client.post("/samples/prepare", files={"file": ("t.wav", _wav_bytes(_long_take()), "audio/wav")})
     assert seen["model"] == "turbo"
+
+
+def test_continuous_speech_without_pauses_is_still_trimmed():
+    """A child talking non-stop for 45 s has no real pauses; the clip must still fit."""
+    t = np.arange(int(SR * 45)) / SR
+    talk = (0.3 * np.sin(2 * np.pi * 220 * t) * (0.7 + 0.3 * np.sin(2 * np.pi * 3 * t))).astype(np.float32)
+    r = prepare_reference_sample(talk, SR)
+    assert r.kept_seconds <= 20.0 + LEAD_PAD_S + TAIL_PAD_S
+    assert not any("No clear speech" in n for n in r.notes)
+
+
+def test_noisy_room_speech_is_detected_and_trimmed():
+    t = np.arange(int(SR * 45)) / SR
+    talk = 0.3 * np.sin(2 * np.pi * 220 * t) * (0.5 + 0.5 * (np.sin(2 * np.pi * 0.7 * t) > 0))
+    noisy = (talk + 0.08 * RNG.standard_normal(len(t))).astype(np.float32)
+    r = prepare_reference_sample(noisy, SR)
+    assert r.kept_seconds <= 20.0 + LEAD_PAD_S + TAIL_PAD_S
+    assert not any("No clear speech" in n for n in r.notes)
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_output_never_exceeds_maximum(seed):
+    rng = np.random.default_rng(seed)
+    parts, total = [], 0.0
+    while total < 45:
+        w = rng.uniform(0.1, 3.0)
+        g = rng.choice([0.0, 0.03, 0.1, 0.3, 1.0])
+        tt = np.arange(int(SR * w)) / SR
+        parts += [0.3 * np.sin(2 * np.pi * rng.uniform(120, 300) * tt),
+                  rng.uniform(0, 0.05) * rng.standard_normal(int(SR * g))]
+        total += w + g
+    r = prepare_reference_sample(np.concatenate(parts).astype(np.float32), SR)
+    assert r.kept_seconds <= 20.0 + LEAD_PAD_S + TAIL_PAD_S + 0.05
+
+
+def test_no_speech_is_capped_too():
+    r = prepare_reference_sample((0.0005 * RNG.standard_normal(SR * 45)).astype(np.float32), SR)
+    assert r.kept_seconds <= 20.0
+    assert any("No clear speech" in n for n in r.notes)

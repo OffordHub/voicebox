@@ -23,6 +23,7 @@ function base64ToFile(b64: string, mime: string, seconds: number): FileWithDurat
 export function useSamplePreparation() {
   const [isPreparing, setIsPreparing] = useState(false);
   const [result, setResult] = useState<SamplePrepareResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const prepare = useCallback(
     async (
@@ -30,6 +31,7 @@ export function useSamplePreparation() {
       language?: string,
     ): Promise<{ file: File; transcript: string | null; result: SamplePrepareResponse } | null> => {
       setIsPreparing(true);
+      setError(null);
       try {
         const res = await apiClient.prepareSample(file, language);
         setResult(res);
@@ -41,6 +43,7 @@ export function useSamplePreparation() {
       } catch (error) {
         console.error('Sample preparation failed; keeping the original file', error);
         setResult(null);
+        setError(error instanceof Error ? error.message : String(error));
         return null;
       } finally {
         setIsPreparing(false);
@@ -49,7 +52,10 @@ export function useSamplePreparation() {
     [],
   );
 
-  const reset = useCallback(() => setResult(null), []);
+  const reset = useCallback(() => {
+    setResult(null);
+    setError(null);
+  }, []);
 
-  return { prepare, isPreparing, result, reset };
+  return { prepare, isPreparing, result, error, reset };
 }

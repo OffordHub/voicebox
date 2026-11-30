@@ -1,4 +1,4 @@
-import { Loader2, Scissors } from 'lucide-react';
+import { AlertTriangle, Loader2, Scissors } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SamplePrepareResponse } from '@/lib/api/types';
 
@@ -6,17 +6,36 @@ import type { SamplePrepareResponse } from '@/lib/api/types';
 export function SamplePrepNotice({
   isPreparing,
   result,
+  error,
 }: {
   isPreparing: boolean;
   result: SamplePrepareResponse | null;
+  error?: string | null;
 }) {
   const { t } = useTranslation();
 
   if (isPreparing) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="sample-prep-notice">
+      <div
+        className="flex items-center gap-2 text-sm text-muted-foreground"
+        data-testid="sample-prep-notice"
+      >
         <Loader2 className="h-4 w-4 animate-spin" />
         {t('samplePrep.preparing')}
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div
+        className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm space-y-1"
+        data-testid="sample-prep-notice"
+      >
+        <div className="flex items-center gap-2 font-medium text-destructive">
+          <AlertTriangle className="h-4 w-4" />
+          {t('samplePrep.failed')}
+        </div>
+        <p className="text-muted-foreground">{error}</p>
       </div>
     );
   }

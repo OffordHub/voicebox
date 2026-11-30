@@ -63,13 +63,26 @@ def _frame_db(audio: np.ndarray, sr: int) -> np.ndarray:
     return 20.0 * np.log10(rms + 1e-12)
 
 
+QUIET_DBFS = -50.0  # loudest speech below this means nothing usable was recorded
+
+
 def _speech_mask(db: np.ndarray) -> np.ndarray:
-    """True for frames that contain speech. The threshold adapts to the clip:
-    halfway (in dB) between the noise floor and typical speech level, but at
-    least 12 dB above the floor."""
-    floor = float(np.percentile(db, 10))
-    speech = float(np.percentile(db, 90))
-    threshold = max(floor + 12.0, (floor + speech) / 2.0)
+    """True for frames that contain speech.
+
+    The threshold adapts to the clip. Normally it sits between the quietest
+    frames (room noise) and the loudest (speech). When there is hardly any
+    silence, for example a child talking non-stop, the quietest frames are
+    speech too, so the threshold is set relative to the loud end instead and
+    only real dips between words fall below it.
+    """
+    floor = float(np.percentile(db, 5))
+    loud = float(np.percentile(db, 95))
+    if loud < QUIET_DBFS:
+        return np.zeros_like(db, dtype=bool)
+    if loud - floor < 15.0:
+        threshold = loud - 25.0
+    else:
+        threshold = max(floor + 10.0, floor + 0.45 * (loud - floor))
     return db > threshold
 
 
@@ -100,6 +113,40 @@ def _score(seg_db: np.ndarray, seg_audio: np.ndarray, speech: np.ndarray, target
     if level < -40.0:
         score -= 1.0
     return score
+
+
+def _pause_boundaries(speech: np.ndarray, min_pause_frames: int) -> list[int]:
+    """Frame indexes in the middle of every pause at least *min_pause_frames* long,
+    plus the recording's edges when they are silent."""
+    total = len(speech)
+    out: list[int] = [0] if not speech[0] else []
+    for start, end in _runs(speech, False):
+        if start == 0 or end >= total:
+            continue
+        if end - start >= min_pause_frames:
+            out.append((start + end) // 2)
+    if not speech[-1]:
+        out.append(total)
+    return out
+
+
+def _quiet_points(db: np.ndarray, speech: np.ndarray, radius: int = 8) -> list[int]:
+    """Local loudness minima (the dips between words), for recordings with
+    few real pauses. Includes silent recording edges."""
+    total = len(db)
+    if total < 3:
+        return []
+    smooth = np.convolve(db, np.ones(5) / 5, mode="same")
+    limit = float(np.percentile(smooth, 40))
+    out: list[int] = [0] if not speech[0] else []
+    for i in range(radius, total - radius):
+        window = smooth[i - radius:i + radius + 1]
+        if smooth[i] <= limit and smooth[i] == window.min():
+            if not out or i - out[-1] > radius:
+                out.append(i)
+    if not speech[-1]:
+        out.append(total)
+    return out
 
 
 def _shorten_inner_pauses(audio: np.ndarray, sr: int) -> np.ndarray:
@@ -139,61 +186,76 @@ def prepare_reference_sample(
 
     voiced = np.where(speech)[0]
     if len(voiced) == 0:
-        return PreparedSample(audio, sr, original, original, 0.0, original,
+        capped = audio[: int(sr * max_seconds)]
+        return PreparedSample(capped, sr, original, round(len(capped) / sr, 2), 0.0,
+                              round(len(capped) / sr, 2),
                               ["No clear speech detected. Try recording closer to the microphone."],
-                              transcription_audio=audio)
+                              transcription_audio=capped)
 
-    # Phrase boundaries: the middle of every pause long enough to be a real gap.
-    # The start and end of the recording count only when they are silent, so a
-    # word cut off by starting or stopping the recording mid-word is dropped.
-    min_pause_frames = int(MIN_PAUSE_S / FRAME_S)
-    boundaries: list[int] = []
-    if not speech[0]:
-        boundaries.append(0)
-    for start, end in _runs(speech, False):
-        if start == 0 or end >= total_frames:
-            continue
-        if end - start >= min_pause_frames:
-            boundaries.append((start + end) // 2)
-    if not speech[-1]:
-        boundaries.append(total_frames)
     if speech[0]:
         notes.append("The recording starts mid-word, so the first phrase was left out.")
     if speech[-1]:
         notes.append("The recording ends mid-word, so the last phrase was left out.")
 
-    if len(boundaries) < 2:
-        # One continuous stretch with no usable pause: keep the voiced span.
-        boundaries = [max(0, voiced[0] - 5), min(total_frames, voiced[-1] + 5)]
-        notes.append("No pauses found, so the whole recording was kept.")
-
     min_f = int(min_seconds / FRAME_S)
     max_f = int(max_seconds / FRAME_S)
     target_f = int(target_seconds / FRAME_S)
 
-    best, best_score = None, -1e18
-    for i in range(len(boundaries)):
-        for j in range(i + 1, len(boundaries)):
-            a, b = boundaries[i], boundaries[j]
-            length = b - a
-            if length > max_f:
-                break
-            if length < min_f:
-                continue
-            s = _score(db[a:b], audio[a * n:b * n], speech[a:b], target_f)
-            if s > best_score:
-                best, best_score = (a, b), s
+    def pick(boundaries: list[int]) -> tuple[int, int] | None:
+        best, best_score = None, -1e18
+        for i in range(len(boundaries)):
+            for j in range(i + 1, len(boundaries)):
+                a, b = boundaries[i], boundaries[j]
+                if b - a > max_f:
+                    break
+                if b - a < min_f:
+                    continue
+                s = _score(db[a:b], audio[a * n:b * n], speech[a:b], target_f)
+                if s > best_score:
+                    best, best_score = (a, b), s
+        return best
 
+    # 1. Cut in the middle of real pauses, accepting shorter pauses if needed.
+    #    The start and end of the recording count only when they are silent,
+    #    so a word cut off by starting or stopping mid-word is dropped.
+    best, boundaries = None, []
+    for pause_s in (MIN_PAUSE_S, 0.15, 0.08):
+        boundaries = _pause_boundaries(speech, int(pause_s / FRAME_S))
+        best = pick(boundaries)
+        if best:
+            break
+
+    # 2. Hardly any pauses (fast, continuous talking): cut at the quietest
+    #    moments between words instead.
     if best is None:
-        # Nothing fits the window: keep the longest span between boundaries
-        # that stays under the maximum (short recordings land here).
+        soft = _quiet_points(db, speech)
+        best = pick(soft)
+        if best:
+            boundaries = soft
+            notes.append("There were few clear pauses, so the clip was cut at the quietest "
+                         "moments between words.")
+
+    # 3. Still nothing in range: a short recording, or one long run of speech.
+    if best is None:
         spans = [(boundaries[i], boundaries[j])
                  for i in range(len(boundaries)) for j in range(i + 1, len(boundaries))
                  if boundaries[j] - boundaries[i] <= max_f]
-        best = max(spans, key=lambda s: s[1] - s[0]) if spans else (boundaries[0], boundaries[-1])
-        if (best[1] - best[0]) * FRAME_S < min_seconds:
-            notes.append(f"Under {min_seconds:.0f} seconds of clear speech. A longer recording "
-                         "usually clones better.")
+        if spans:
+            best = max(spans, key=lambda sp: sp[1] - sp[0])
+        else:
+            best = (max(0, int(voiced[0]) - 5), min(total_frames, int(voiced[-1]) + 5))
+
+    # Never keep more than the maximum: end at the quietest frame in range.
+    a, b = best
+    if b - a > max_f:
+        lo, hi = a + min(min_f, max_f), min(a + max_f, total_frames)
+        b = lo + int(np.argmin(db[lo:hi])) if hi > lo else a + max_f
+        notes.append("No natural break was found, so the clip ends at the quietest moment "
+                     "within 20 seconds.")
+    if (b - a) * FRAME_S < min_seconds:
+        notes.append(f"Under {min_seconds:.0f} seconds of clear speech. A longer recording "
+                     "usually clones better.")
+    best = (a, b)
 
     a, b = best
     clip = audio[a * n:b * n]

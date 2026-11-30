@@ -1183,6 +1183,7 @@ export function ProfileForm() {
                           <SamplePrepNotice
                             isPreparing={samplePrep.isPreparing}
                             result={samplePrep.result}
+                            error={samplePrep.error}
                           />
 
                           <FormField
