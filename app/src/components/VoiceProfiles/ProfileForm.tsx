@@ -60,7 +60,9 @@ import { type ProfileFormDraft, useUIStore } from '@/stores/uiStore';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
 import { SamplePrepNotice } from './SamplePrepNotice';
+import { SampleStylePicker } from './SampleStylePicker';
 import { VoiceMatchNotice } from './VoiceMatchNotice';
+import type { SampleStyle } from '@/lib/constants/sampleStyles';
 import { AudioSampleUpload } from './AudioSampleUpload';
 import { SampleList } from './SampleList';
 
@@ -158,6 +160,7 @@ export function ProfileForm() {
   const transcribe = useTranscription();
   const samplePrep = useSamplePreparation();
   const [existingMatch, setExistingMatch] = useState<VoiceprintMatch | null>(null);
+  const [sampleStyle, setSampleStyle] = useState<SampleStyle>('natural');
   const { toast } = useToast();
   const [voiceSource, setVoiceSource] = useState<'clone' | 'builtin' | 'design'>('clone');
   const [designPrompt, setDesignPrompt] = useState<string>('');
@@ -455,7 +458,12 @@ export function ProfileForm() {
       return;
     }
     try {
-      await addSample.mutateAsync({ profileId: match.profile_id, file, referenceText });
+      await addSample.mutateAsync({
+        profileId: match.profile_id,
+        file,
+        referenceText,
+        style: sampleStyle,
+      });
       toast({ title: t('voiceCheck.addedTo', { name: match.name }) });
       setExistingMatch(null);
       setProfileFormDraft(null);
@@ -812,6 +820,7 @@ export function ProfileForm() {
             profileId: profile.id,
             file: fileToUpload,
             referenceText: referenceText,
+            style: sampleStyle,
           });
 
           // Handle avatar upload if provided
@@ -872,6 +881,7 @@ export function ProfileForm() {
       setProfileFormDraft(null);
       form.reset();
       samplePrep.reset();
+      setSampleStyle('natural');
       setDesignPrompt('');
       setEditingProfileId(null);
       setOpen(false);
@@ -1236,6 +1246,16 @@ export function ProfileForm() {
                             result={samplePrep.result}
                             error={samplePrep.error}
                           />
+
+                          <div className="space-y-1.5">
+                            <div className="text-sm font-medium">{t('sampleStyle.label')}</div>
+                            <SampleStylePicker value={sampleStyle} onChange={setSampleStyle} />
+                            <p className="text-xs text-muted-foreground">
+                              {sampleStyle === 'singing'
+                                ? t('sampleStyle.singingNote')
+                                : t('sampleStyle.hint')}
+                            </p>
+                          </div>
 
                           <FormField
                             control={form.control}

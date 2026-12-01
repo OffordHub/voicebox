@@ -156,6 +156,7 @@ async def add_profile_sample(
     file: UploadFile = File(...),
     reference_text: str = Form(...),
     confirmed_by_user: bool = Form(False),
+    style: str | None = Form(None),
     db: Session = Depends(get_db),
 ):
     """Add a sample to a voice profile.
@@ -187,6 +188,7 @@ async def add_profile_sample(
             reference_text,
             db,
             confirmed_by_user=confirmed_by_user,
+            style=style,
         )
         return sample
     except HTTPException:
@@ -281,8 +283,10 @@ async def update_profile_sample(
     data: models.ProfileSampleUpdate,
     db: Session = Depends(get_db),
 ):
-    """Update a profile sample's reference text."""
-    sample = await profiles.update_profile_sample(sample_id, data.reference_text, db)
+    """Update a profile sample's reference text and/or style."""
+    if data.reference_text is None and data.style is None:
+        raise HTTPException(status_code=400, detail="Nothing to update")
+    sample = await profiles.update_profile_sample(sample_id, data.reference_text, db, style=data.style)
     if not sample:
         raise HTTPException(status_code=404, detail="Sample not found")
     return sample

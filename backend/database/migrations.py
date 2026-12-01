@@ -187,6 +187,8 @@ def _migrate_generations(engine, inspector, tables: set[str]) -> None:
             "source VARCHAR NOT NULL DEFAULT 'manual'",
             "source",
         )
+    if "style" not in columns:
+        _add_column(engine, "generations", "style VARCHAR", "style")
 
 
 def _migrate_effect_presets(engine, inspector, tables: set[str]) -> None:
@@ -281,6 +283,8 @@ def _migrate_profile_samples(engine, inspector, tables: set[str]) -> None:
         _add_column(
             engine, "profile_samples", "confirmed_by_user BOOLEAN NOT NULL DEFAULT 0", "confirmed_by_user"
         )
+    if "style" not in columns:
+        _add_column(engine, "profile_samples", "style VARCHAR", "style")
 
 
 def _migrate_generation_settings(engine, inspector, tables: set[str]) -> None:

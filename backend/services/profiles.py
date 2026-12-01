@@ -243,6 +243,7 @@ async def add_profile_sample(
     db: Session,
     *,
     confirmed_by_user: bool = False,
+    style: str | None = None,
 ) -> ProfileSampleResponse:
     """
     Add a sample to a voice profile.
@@ -282,6 +283,7 @@ async def add_profile_sample(
         audio_path=config.to_storage_path(dest_path),
         reference_text=reference_text,
         confirmed_by_user=confirmed_by_user,
+        style=_valid_style(style),
     )
 
     # Voiceprint for same-speaker checks; best effort, never blocks the save.
@@ -558,10 +560,24 @@ async def delete_profile_sample(
     return True
 
 
+def _valid_style(style: str | None) -> str | None:
+    """Known style names only; anything else is stored as untagged (natural)."""
+    if not style:
+        return None
+    from .sample_selection import STYLES
+
+    style = style.strip().lower()
+    if style not in STYLES:
+        raise ValueError(f"Unknown style '{style}'. Use one of: {', '.join(STYLES)}")
+    return style
+
+
 async def update_profile_sample(
     sample_id: str,
-    reference_text: str,
+    reference_text: str | None,
     db: Session,
+    *,
+    style: str | None = None,
 ) -> ProfileSampleResponse | None:
     """
     Update a profile sample's reference text.
@@ -581,7 +597,10 @@ async def update_profile_sample(
     # Store profile_id before updating
     profile_id = sample.profile_id
 
-    sample.reference_text = reference_text
+    if reference_text is not None:
+        sample.reference_text = reference_text
+    if style is not None:
+        sample.style = _valid_style(style)
     db.commit()
     db.refresh(sample)
 
@@ -592,16 +611,66 @@ async def update_profile_sample(
     return ProfileSampleResponse.model_validate(sample)
 
 
+def _select_reference_samples(db: Session, profile_id: str, samples: list, style: str | None) -> list:
+    """Choose which samples to clone from: matching style, best voiceprint fit,
+    about 10 s of audio, never singing. Falls back to all samples on error."""
+    if len(samples) <= 1:
+        return samples
+    try:
+        import soundfile as sf
+
+        from .sample_selection import SampleInfo, choose_samples
+
+        fits: dict[str, dict] = {}
+        try:
+            from . import voiceprint
+
+            if voiceprint.is_available():
+                for row in voiceprint.sample_consistency(db, profile_id)["samples"]:
+                    fits[row["sample_id"]] = row
+        except Exception:
+            logger.debug("Voiceprint fit unavailable for sample selection", exc_info=True)
+
+        infos, by_id = [], {}
+        for sample in samples:
+            path = config.resolve_storage_path(sample.audio_path)
+            try:
+                duration = float(sf.info(str(path)).duration) if path else 0.0
+            except Exception:
+                duration = 0.0
+            fit = fits.get(sample.id, {})
+            infos.append(SampleInfo(
+                id=sample.id,
+                style=getattr(sample, "style", None),
+                duration=duration,
+                fit=fit.get("similarity"),
+                verdict=fit.get("verdict"),
+                confirmed=bool(getattr(sample, "confirmed_by_user", False)),
+            ))
+            by_id[sample.id] = sample
+        chosen = [by_id[c.id] for c in choose_samples(infos, style)]
+        logger.info(
+            "Cloning profile %s (style=%s) from %d of %d samples",
+            profile_id, style or "natural", len(chosen), len(samples),
+        )
+        return chosen or samples
+    except Exception:
+        logger.exception("Sample selection failed; using all samples")
+        return samples
+
+
 async def create_voice_prompt_for_profile(
     profile_id: str,
     db: Session,
     use_cache: bool = True,
     engine: str = "qwen",
+    style: str | None = None,
 ) -> dict:
     """
     Create a voice prompt from a profile.
 
-    For cloned profiles: combines all audio samples into a voice prompt.
+    For cloned profiles: picks the samples that fit *style* best (see
+    services/sample_selection.py) and combines them into a voice prompt.
     For preset profiles: returns the engine-specific preset voice reference.
     For designed profiles: returns the text design prompt.
 
@@ -654,6 +723,8 @@ async def create_voice_prompt_for_profile(
 
     if not samples:
         raise ValueError(f"No samples found for profile {profile_id}")
+
+    samples = _select_reference_samples(db, profile_id, samples, style)
 
     tts_model = get_tts_backend_for_engine(engine)
 

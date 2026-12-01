@@ -24,6 +24,7 @@ import {
 import type { SampleConsistencyItem } from '@/lib/api/types';
 import { formatAudioDuration } from '@/lib/utils/audio';
 import { cn } from '@/lib/utils/cn';
+import { SampleStylePicker } from './SampleStylePicker';
 import { SampleUpload } from './SampleUpload';
 
 /** Flags a sample whose voice doesn't match the profile's other samples. */
@@ -316,6 +317,15 @@ export function SampleList({ profileId }: SampleListProps) {
                         </p>
                         <SampleFitBadge item={consistencyById.get(sample.id)} />
                       </div>
+
+                      <SampleStylePicker
+                        compact
+                        value={sample.style}
+                        disabled={updateSample.isPending}
+                        onChange={(style) =>
+                          updateSample.mutate({ sampleId: sample.id, style })
+                        }
+                      />
 
                       {/* Action Buttons */}
                       <div className="shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">

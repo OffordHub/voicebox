@@ -20,7 +20,8 @@ import { useGenerationSettings } from '@/lib/hooks/useSettings';
 import { engineSupportsInstruct } from '@/lib/constants/engines';
 import { getLanguageOptionsForEngine, type LanguageCode } from '@/lib/constants/languages';
 import { useGenerationForm } from '@/lib/hooks/useGenerationForm';
-import { useProfile, useProfiles } from '@/lib/hooks/useProfiles';
+import { useProfile, useProfileSamples, useProfiles } from '@/lib/hooks/useProfiles';
+import { NON_SPEECH_STYLES, SAMPLE_STYLES } from '@/lib/constants/sampleStyles';
 import { useStory } from '@/lib/hooks/useStories';
 import { cn } from '@/lib/utils/cn';
 import { useGenerationStore } from '@/stores/generationStore';
@@ -45,6 +46,14 @@ export function FloatingGenerateBox({
   const setSelectedEngine = useUIStore((state) => state.setSelectedEngine);
   const { data: selectedProfile } = useProfile(selectedProfileId || '');
   const { data: profiles } = useProfiles();
+  const { data: selectedSamples } = useProfileSamples(selectedProfileId || '');
+  // Speaking styles this Persona has samples for (Natural is always available).
+  const availableStyles = SAMPLE_STYLES.filter(
+    (s) =>
+      !NON_SPEECH_STYLES.includes(s.value) &&
+      (s.value === 'natural' ||
+        (selectedSamples ?? []).some((sample) => (sample.style || 'natural') === s.value)),
+  );
   const [isExpanded, setIsExpanded] = useState(false);
   const [isInstructExpanded, setIsInstructExpanded] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
@@ -626,6 +635,42 @@ export function FloatingGenerateBox({
                       );
                     }}
                   />
+
+                  {availableStyles.length > 1 && (
+                    <FormField
+                      control={form.control}
+                      name="style"
+                      render={({ field }) => (
+                        <FormItem className="flex-1 space-y-0">
+                          <Select
+                            onValueChange={field.onChange}
+                            value={
+                              availableStyles.some((s) => s.value === field.value)
+                                ? field.value
+                                : 'natural'
+                            }
+                          >
+                            <FormControl>
+                              <SelectTrigger
+                                className="h-8 text-xs bg-card border-border rounded-full hover:bg-background/50 transition-all"
+                                title={t('sampleStyle.generateHint')}
+                                data-testid="generate-style-select"
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent side="top">
+                              {availableStyles.map((s) => (
+                                <SelectItem key={s.value} value={s.value} className="text-xs">
+                                  {s.emoji} {t(`sampleStyle.styles.${s.value}`)}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </FormItem>
+                      )}
+                    />
+                  )}
 
                   <FormItem className="flex-1 space-y-0">
                     <EngineModelSelector form={form} compact />

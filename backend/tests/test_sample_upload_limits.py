@@ -22,7 +22,7 @@ def captured_sample(monkeypatch, tmp_path):
     monkeypatch.setattr(profiles_route.tempfile, "tempdir", str(tmp_path))
     captured = {}
 
-    async def fake_add_profile_sample(profile_id, path, reference_text, db, confirmed_by_user=False):
+    async def fake_add_profile_sample(profile_id, path, reference_text, db, **kwargs):
         captured["size"] = Path(path).stat().st_size
         captured["suffix"] = Path(path).suffix
         return {"id": "s1", "profile_id": profile_id}
@@ -85,7 +85,7 @@ async def test_sample_at_limit_is_accepted_and_cleaned_up(captured_sample, tmp_p
 async def test_sample_rejected_by_service_returns_400(monkeypatch, tmp_path):
     monkeypatch.setattr(profiles_route.tempfile, "tempdir", str(tmp_path))
 
-    async def reject(profile_id, path, reference_text, db, confirmed_by_user=False):
+    async def reject(profile_id, path, reference_text, db, **kwargs):
         raise ValueError("Audio too short")
 
     monkeypatch.setattr(profiles_route.profiles, "add_profile_sample", reject)

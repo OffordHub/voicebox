@@ -60,10 +60,14 @@ class ProfileSampleCreate(BaseModel):
     reference_text: str = Field(..., min_length=1, max_length=1000)
 
 
-class ProfileSampleUpdate(BaseModel):
-    """Request model for updating a profile sample."""
+SAMPLE_STYLE_PATTERN = '^(natural|calm|happy|excited|curious|serious|sad|silly|whisper|singing)$'
 
-    reference_text: str = Field(..., min_length=1, max_length=1000)
+
+class ProfileSampleUpdate(BaseModel):
+    """Request model for updating a profile sample (transcript and/or style)."""
+
+    reference_text: Optional[str] = Field(None, min_length=1, max_length=1000)
+    style: Optional[str] = Field(None, pattern=SAMPLE_STYLE_PATTERN)
 
 
 class ProfileSampleResponse(BaseModel):
@@ -74,6 +78,7 @@ class ProfileSampleResponse(BaseModel):
     audio_path: str
     reference_text: str
     confirmed_by_user: bool = False
+    style: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -120,6 +125,11 @@ class GenerationRequest(BaseModel):
     model_size: Optional[str] = Field(default="1.7B", pattern="^(1\\.7B|0\\.6B|1B|3B)$")
     instruct: Optional[str] = Field(None, max_length=500)
     engine: Optional[str] = Field(default=None, pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice)$")
+    style: Optional[str] = Field(
+        None,
+        pattern=SAMPLE_STYLE_PATTERN,
+        description="Clone from the profile's samples tagged with this style (default natural)",
+    )
     personality: bool = Field(
         default=False,
         description="When true and the profile has a personality prompt, the input text is rewritten in-character before TTS.",
@@ -149,6 +159,7 @@ class GenerationResponse(BaseModel):
     instruct: Optional[str] = None
     engine: Optional[str] = "qwen"
     model_size: Optional[str] = None
+    style: Optional[str] = None
     status: str = "completed"
     error: Optional[str] = None
     is_favorited: bool = False

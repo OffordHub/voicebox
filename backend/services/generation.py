@@ -59,6 +59,7 @@ async def run_generation(
     max_chunk_chars: Optional[int] = None,
     crossfade_ms: Optional[int] = None,
     version_id: Optional[str] = None,
+    style: Optional[str] = None,
 ) -> None:
     """Execute TTS inference and persist the result.
 
@@ -91,6 +92,7 @@ async def run_generation(
             bg_db,
             use_cache=True,
             engine=engine,
+            style=style,
         )
 
         await history.update_generation_status(generation_id, "generating", bg_db)
@@ -286,6 +288,7 @@ async def generate_audio_sync(
     normalize: bool = True,
     max_chunk_chars: Optional[int] = None,
     crossfade_ms: Optional[int] = None,
+    style: Optional[str] = None,
 ) -> bytes:
     """Run a TTS generation synchronously and return the resulting wav bytes.
 
@@ -320,6 +323,7 @@ async def generate_audio_sync(
             bg_db,
             use_cache=True,
             engine=engine,
+            style=style,
         )
     finally:
         bg_db.close()

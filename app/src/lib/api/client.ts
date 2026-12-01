@@ -156,12 +156,14 @@ class ApiClient {
     file: File,
     referenceText: string,
     confirmedByUser = false,
+    style?: string,
   ): Promise<ProfileSampleResponse> {
     const url = `${this.getBaseUrl()}/profiles/${profileId}/samples`;
     const formData = new FormData();
     formData.append('file', file);
     formData.append('reference_text', referenceText);
     if (confirmedByUser) formData.append('confirmed_by_user', 'true');
+    if (style && style !== 'natural') formData.append('style', style);
 
     const response = await fetch(url, {
       method: 'POST',
@@ -190,11 +192,15 @@ class ApiClient {
 
   async updateProfileSample(
     sampleId: string,
-    referenceText: string,
+    referenceText?: string,
+    style?: string,
   ): Promise<ProfileSampleResponse> {
     return this.request<ProfileSampleResponse>(`/profiles/samples/${sampleId}`, {
       method: 'PUT',
-      body: JSON.stringify({ reference_text: referenceText }),
+      body: JSON.stringify({
+        ...(referenceText !== undefined ? { reference_text: referenceText } : {}),
+        ...(style !== undefined ? { style } : {}),
+      }),
     });
   }
 

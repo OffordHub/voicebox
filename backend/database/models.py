@@ -63,6 +63,8 @@ class ProfileSample(Base):
     voiceprint_model = Column(String, nullable=True)
     # The user confirmed this sample belongs here although it didn't match.
     confirmed_by_user = Column(Boolean, nullable=False, default=False)
+    # Delivery style (natural, calm, excited, ... singing); see services/sample_selection.py
+    style = Column(String, nullable=True)
 
 
 class Generation(Base):
@@ -80,6 +82,8 @@ class Generation(Base):
     instruct = Column(Text)
     engine = Column(String, default="qwen")
     model_size = Column(String, nullable=True)
+    # Sample style the voice was cloned from (None = natural)
+    style = Column(String, nullable=True)
     status = Column(String, default="completed", index=True)
     error = Column(Text, nullable=True)
     is_favorited = Column(Boolean, default=False)

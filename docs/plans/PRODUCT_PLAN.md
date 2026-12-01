@@ -25,7 +25,7 @@ merged into `main` only through reviewed pull requests.
 1. Fix stray words at the start of generations (clean samples) ✅
 2. Voice quality track:
    a. Voiceprints and sample checks (wrong-person detection, consistency) ✅
-   b. Style tags (incl. "Singing", excluded from speech cloning) and smart sample selection
+   b. Style tags (incl. "Singing", excluded from speech cloning) and smart sample selection ✅
    c. Video and long-recording importer (with "who is this?" matching)
    d. Voice Coverage ring and checklist
 3. App shell and naming (Vocaloom, Account Name, Personas, Scenes)
@@ -340,4 +340,17 @@ Emotional range, Pitch range, Sound (phoneme) coverage, Speaking types. Levels S
 Good, Great and Studio (fine-tune ready). Clicking it opens a checklist of what's missing,
 with buttons. It is fed by voiceprint consistency, style tags, the voice analysis shared
 with the Voice Color Mixer, and the self-check.
+
+## 18. Style tags and smart sample selection
+
+- Samples carry a style: natural, calm, happy, excited, curious, serious, sad, silly,
+  whisper, singing. Set when adding a sample and changeable in the sample list.
+- `create_voice_prompt_for_profile(style=…)` no longer glues every sample together
+  (`backend/services/sample_selection.py`): requested style first, natural only to fill a
+  too-short style, best voiceprint fit first, samples flagged as another person skipped
+  unless confirmed, singing never used for speech, about 10 s of reference audio.
+- Generation requests take an optional `style`, stored on the generation so retries
+  keep it. The generate box shows a Style menu listing the Persona's styles.
+- Later: Scenes' emotion palette sets the style per line; Detailed Persona tags its
+  emotional-range recordings automatically.
 

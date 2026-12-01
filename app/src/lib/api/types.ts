@@ -1,3 +1,4 @@
+import type { SampleStyle } from '@/lib/constants/sampleStyles';
 // API Types matching backend Pydantic models
 import type { LanguageCode } from '@/lib/constants/languages';
 
@@ -58,6 +59,7 @@ export interface ProfileSampleResponse {
   audio_path: string;
   reference_text: string;
   confirmed_by_user?: boolean;
+  style?: SampleStyle | null;
 }
 
 export interface EffectConfig {
@@ -83,6 +85,8 @@ export interface GenerationRequest {
     | 'kokoro'
     | 'omnivoice';
   instruct?: string;
+  /** Clone from the profile's samples tagged with this style. */
+  style?: SampleStyle;
   /** When true and the profile has a personality prompt, input text is rewritten in-character before TTS. */
   personality?: boolean;
   max_chunk_chars?: number;

@@ -381,7 +381,7 @@
     "editTranscription": "Edit transcription",
     "deleteSample": "Delete sample",
     "addSample": "Add Sample",
-    "note": "Note: A single 30-second sample is the sweet spot. Quality may decrease with multiple samples. In a future update samples might be interchangeable and tagged for varying styles of the same voice.",
+    "note": "Tip: Add samples in different styles (calm, excited, silly…) and tag each one. Each line is cloned from the 1–2 samples that best match its style, so more samples make the voice better, not muddier.",
     "deleteDialog": {
       "title": "Delete Sample",
       "description": "Are you sure you want to delete this audio sample? This action cannot be undone.",
@@ -1358,5 +1358,23 @@
     "badgeMismatch": "Sounds like a different person from the other samples. Check it, or remove it.",
     "badgeDifferent": "Sounds a little different from the other samples.",
     "badgeConfirmed": "Sounds different, but you confirmed it's the same person."
+  },
+  "sampleStyle": {
+    "label": "Style",
+    "hint": "How this sample sounds. Lines generated in a style are cloned from samples with the same style.",
+    "generateHint": "Clone from this Persona's samples in this style",
+    "singingNote": "Singing samples aren't used for speech. They're kept for measuring vocal range.",
+    "styles": {
+      "natural": "Natural",
+      "calm": "Calm",
+      "happy": "Happy",
+      "excited": "Excited",
+      "curious": "Curious",
+      "serious": "Serious",
+      "sad": "Sad",
+      "silly": "Silly",
+      "whisper": "Whisper",
+      "singing": "Singing"
+    }
   }
 }

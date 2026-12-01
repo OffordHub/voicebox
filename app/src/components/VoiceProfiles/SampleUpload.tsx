@@ -37,7 +37,9 @@ import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
 import { AudioSampleUpload } from './AudioSampleUpload';
 import { SamplePrepNotice } from './SamplePrepNotice';
+import { SampleStylePicker } from './SampleStylePicker';
 import { VoiceMismatchDialog } from './VoiceMismatchDialog';
+import type { SampleStyle } from '@/lib/constants/sampleStyles';
 
 const sampleSchema = z.object({
   file: z.instanceof(File, { message: 'Please select an audio file' }),
@@ -61,6 +63,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   const transcribe = useTranscription();
   const { t } = useTranslation();
   const samplePrep = useSamplePreparation();
+  const [style, setStyle] = useState<SampleStyle>('natural');
   const [mismatch, setMismatch] = useState<{
     data: SampleFormValues;
     suggestion: VoiceprintMatch | null;
@@ -220,6 +223,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
         file: data.file,
         referenceText: data.referenceText,
         confirmedByUser: opts.confirmed,
+        style,
       });
 
       toast({
@@ -270,6 +274,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
     if (!newOpen) {
       form.reset();
       samplePrep.reset();
+      setStyle('natural');
       setMode('upload');
       if (isRecording) {
         cancelRecording();
@@ -300,95 +305,76 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
 
   return (
     <>
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add Audio Sample</DialogTitle>
-          <DialogDescription>
-            Upload an audio file and provide the reference text that matches the audio.
-          </DialogDescription>
-        </DialogHeader>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Audio Sample</DialogTitle>
+            <DialogDescription>
+              Upload an audio file and provide the reference text that matches the audio.
+            </DialogDescription>
+          </DialogHeader>
 
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <Tabs value={mode} onValueChange={(v) => setMode(v as 'upload' | 'record' | 'system')}>
-              <TabsList
-                className={`grid w-full ${platform.metadata.isTauri && isSystemAudioSupported ? 'grid-cols-3' : 'grid-cols-2'}`}
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <Tabs
+                value={mode}
+                onValueChange={(v) => setMode(v as 'upload' | 'record' | 'system')}
               >
-                <TabsTrigger value="upload" className="flex items-center gap-2">
-                  <Upload className="h-4 w-4 shrink-0" />
-                  Upload
-                </TabsTrigger>
-                <TabsTrigger value="record" className="flex items-center gap-2">
-                  <Mic className="h-4 w-4 shrink-0" />
-                  Record
-                </TabsTrigger>
-                {platform.metadata.isTauri && isSystemAudioSupported && (
-                  <TabsTrigger value="system" className="flex items-center gap-2">
-                    <Monitor className="h-4 w-4 shrink-0" />
-                    System Audio
+                <TabsList
+                  className={`grid w-full ${platform.metadata.isTauri && isSystemAudioSupported ? 'grid-cols-3' : 'grid-cols-2'}`}
+                >
+                  <TabsTrigger value="upload" className="flex items-center gap-2">
+                    <Upload className="h-4 w-4 shrink-0" />
+                    Upload
                   </TabsTrigger>
-                )}
-              </TabsList>
-
-              <TabsContent value="upload" className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="file"
-                  render={({ field: { onChange, name } }) => (
-                    <AudioSampleUpload
-                      file={selectedFile}
-                      onFileChange={(f) => {
-                        if (f) {
-                          void acceptSampleFile(f);
-                        } else {
-                          samplePrep.reset();
-                          onChange(f);
-                        }
-                      }}
-                      onTranscribe={handleTranscribe}
-                      onPlayPause={handlePlayPause}
-                      isPlaying={isPlaying}
-                      isTranscribing={transcribe.isPending}
-                      fieldName={name}
-                    />
+                  <TabsTrigger value="record" className="flex items-center gap-2">
+                    <Mic className="h-4 w-4 shrink-0" />
+                    Record
+                  </TabsTrigger>
+                  {platform.metadata.isTauri && isSystemAudioSupported && (
+                    <TabsTrigger value="system" className="flex items-center gap-2">
+                      <Monitor className="h-4 w-4 shrink-0" />
+                      System Audio
+                    </TabsTrigger>
                   )}
-                />
-              </TabsContent>
+                </TabsList>
 
-              <TabsContent value="record" className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="file"
-                  render={() => (
-                    <AudioSampleRecording
-                      file={selectedFile}
-                      isRecording={isRecording}
-                      duration={duration}
-                      onStart={startRecording}
-                      onStop={stopRecording}
-                      onCancel={handleCancelRecording}
-                      onTranscribe={handleTranscribe}
-                      onPlayPause={handlePlayPause}
-                      isPlaying={isPlaying}
-                      isTranscribing={transcribe.isPending}
-                    />
-                  )}
-                />
-              </TabsContent>
+                <TabsContent value="upload" className="space-y-4">
+                  <FormField
+                    control={form.control}
+                    name="file"
+                    render={({ field: { onChange, name } }) => (
+                      <AudioSampleUpload
+                        file={selectedFile}
+                        onFileChange={(f) => {
+                          if (f) {
+                            void acceptSampleFile(f);
+                          } else {
+                            samplePrep.reset();
+                            onChange(f);
+                          }
+                        }}
+                        onTranscribe={handleTranscribe}
+                        onPlayPause={handlePlayPause}
+                        isPlaying={isPlaying}
+                        isTranscribing={transcribe.isPending}
+                        fieldName={name}
+                      />
+                    )}
+                  />
+                </TabsContent>
 
-              {platform.metadata.isTauri && isSystemAudioSupported && (
-                <TabsContent value="system" className="space-y-4">
+                <TabsContent value="record" className="space-y-4">
                   <FormField
                     control={form.control}
                     name="file"
                     render={() => (
-                      <AudioSampleSystem
+                      <AudioSampleRecording
                         file={selectedFile}
-                        isRecording={isSystemRecording}
-                        duration={systemDuration}
-                        onStart={startSystemRecording}
-                        onStop={stopSystemRecording}
+                        isRecording={isRecording}
+                        duration={duration}
+                        onStart={startRecording}
+                        onStop={stopRecording}
                         onCancel={handleCancelRecording}
                         onTranscribe={handleTranscribe}
                         onPlayPause={handlePlayPause}
@@ -398,58 +384,92 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
                     )}
                   />
                 </TabsContent>
-              )}
-            </Tabs>
 
-            <SamplePrepNotice isPreparing={samplePrep.isPreparing} result={samplePrep.result} error={samplePrep.error} />
-
-            <FormField
-              control={form.control}
-              name="referenceText"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Reference Text</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder="Enter the exact text spoken in the audio..."
-                      className="min-h-[100px]"
-                      {...field}
+                {platform.metadata.isTauri && isSystemAudioSupported && (
+                  <TabsContent value="system" className="space-y-4">
+                    <FormField
+                      control={form.control}
+                      name="file"
+                      render={() => (
+                        <AudioSampleSystem
+                          file={selectedFile}
+                          isRecording={isSystemRecording}
+                          duration={systemDuration}
+                          onStart={startSystemRecording}
+                          onStop={stopSystemRecording}
+                          onCancel={handleCancelRecording}
+                          onTranscribe={handleTranscribe}
+                          onPlayPause={handlePlayPause}
+                          isPlaying={isPlaying}
+                          isTranscribing={transcribe.isPending}
+                        />
+                      )}
                     />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+                  </TabsContent>
+                )}
+              </Tabs>
 
-            <div className="flex gap-2 justify-end">
-              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={addSample.isPending}>
-                {addSample.isPending ? 'Uploading...' : 'Add Sample'}
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
-    <VoiceMismatchDialog
-      open={!!mismatch}
-      profileName={profile?.name ?? ''}
-      suggestion={mismatch?.suggestion ?? null}
-      busy={addSample.isPending}
-      onAddToSuggestion={() => {
-        if (mismatch?.suggestion) {
-          void saveSample(mismatch.suggestion.profile_id, mismatch.data, {
-            confirmed: false,
-            targetName: mismatch.suggestion.name,
-          });
-        }
-      }}
-      onCreateNew={() => mismatch && void createPersonaFromSample(mismatch.data)}
-      onConfirm={() => mismatch && void saveSample(profileId, mismatch.data, { confirmed: true })}
-      onCancel={() => setMismatch(null)}
-    />
+              <SamplePrepNotice
+                isPreparing={samplePrep.isPreparing}
+                result={samplePrep.result}
+                error={samplePrep.error}
+              />
+
+              <div className="space-y-1.5">
+                <div className="text-sm font-medium">{t('sampleStyle.label')}</div>
+                <SampleStylePicker value={style} onChange={setStyle} />
+                <p className="text-xs text-muted-foreground">
+                  {style === 'singing' ? t('sampleStyle.singingNote') : t('sampleStyle.hint')}
+                </p>
+              </div>
+
+              <FormField
+                control={form.control}
+                name="referenceText"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Reference Text</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Enter the exact text spoken in the audio..."
+                        className="min-h-[100px]"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex gap-2 justify-end">
+                <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={addSample.isPending}>
+                  {addSample.isPending ? 'Uploading...' : 'Add Sample'}
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+      <VoiceMismatchDialog
+        open={!!mismatch}
+        profileName={profile?.name ?? ''}
+        suggestion={mismatch?.suggestion ?? null}
+        busy={addSample.isPending}
+        onAddToSuggestion={() => {
+          if (mismatch?.suggestion) {
+            void saveSample(mismatch.suggestion.profile_id, mismatch.data, {
+              confirmed: false,
+              targetName: mismatch.suggestion.name,
+            });
+          }
+        }}
+        onCreateNew={() => mismatch && void createPersonaFromSample(mismatch.data)}
+        onConfirm={() => mismatch && void saveSample(profileId, mismatch.data, { confirmed: true })}
+        onCancel={() => setMismatch(null)}
+      />
     </>
   );
 }

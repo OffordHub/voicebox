@@ -123,6 +123,7 @@ async def generate_speech(
         engine=engine,
         model_size=model_size if engine_has_model_sizes(engine) else None,
         source=resolved_source,
+        style=data.style,
     )
 
     task_manager.start_generation(
@@ -160,6 +161,7 @@ async def generate_speech(
             mode="generate",
             max_chunk_chars=data.max_chunk_chars,
             crossfade_ms=data.crossfade_ms,
+            style=data.style,
         )
     )
 
@@ -202,6 +204,7 @@ async def retry_generation(generation_id: str, db: Session = Depends(get_db)):
             seed=gen.seed,
             instruct=gen.instruct,
             mode="retry",
+            style=getattr(gen, "style", None),
         )
     )
 
@@ -246,6 +249,7 @@ async def regenerate_generation(generation_id: str, db: Session = Depends(get_db
             seed=gen.seed,
             instruct=gen.instruct,
             mode="regenerate",
+            style=getattr(gen, "style", None),
             version_id=version_id,
         )
     )
@@ -369,6 +373,7 @@ async def stream_speech(
         data.profile_id,
         db,
         engine=engine,
+        style=data.style,
     )
 
     from ..utils.chunked_tts import generate_chunked_for_engine

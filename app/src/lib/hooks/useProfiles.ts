@@ -77,13 +77,15 @@ export function useAddSample() {
       file,
       referenceText,
       confirmedByUser,
+      style,
     }: {
       profileId: string;
       file: File;
       referenceText: string;
       /** Kept although the voiceprint check said it didn't match. */
       confirmedByUser?: boolean;
-    }) => apiClient.addProfileSample(profileId, file, referenceText, confirmedByUser),
+      style?: string;
+    }) => apiClient.addProfileSample(profileId, file, referenceText, confirmedByUser, style),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ['profiles', variables.profileId, 'samples'],
@@ -110,8 +112,15 @@ export function useUpdateSample() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ sampleId, referenceText }: { sampleId: string; referenceText: string }) =>
-      apiClient.updateProfileSample(sampleId, referenceText),
+    mutationFn: ({
+      sampleId,
+      referenceText,
+      style,
+    }: {
+      sampleId: string;
+      referenceText?: string;
+      style?: string;
+    }) => apiClient.updateProfileSample(sampleId, referenceText, style),
     onSuccess: (data) => {
       queryClient.invalidateQueries({
         queryKey: ['profiles', data.profile_id, 'samples'],
