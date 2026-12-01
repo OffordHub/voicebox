@@ -57,6 +57,12 @@ class ProfileSample(Base):
     profile_id = Column(String, ForeignKey("profiles.id"), nullable=False, index=True)
     audio_path = Column(String, nullable=False)
     reference_text = Column(Text, nullable=False)
+    # Speaker embedding (JSON list of floats) used to check that new samples
+    # sound like the same person; see services/voiceprint.py.
+    voiceprint = Column(Text, nullable=True)
+    voiceprint_model = Column(String, nullable=True)
+    # The user confirmed this sample belongs here although it didn't match.
+    confirmed_by_user = Column(Boolean, nullable=False, default=False)
 
 
 class Generation(Base):

@@ -57,6 +57,7 @@ export interface ProfileSampleResponse {
   profile_id: string;
   audio_path: string;
   reference_text: string;
+  confirmed_by_user?: boolean;
 }
 
 export interface EffectConfig {
@@ -273,6 +274,34 @@ export interface GenerationSettings {
 }
 
 export type GenerationSettingsUpdate = Partial<GenerationSettings>;
+
+export interface VoiceprintMatch {
+  profile_id: string;
+  name: string;
+  similarity: number | null;
+  verdict: 'match' | 'different' | 'mismatch' | 'new';
+  sample_count: number;
+  confidence: 'low' | 'medium' | 'high';
+}
+
+export interface VoiceprintCheckResponse {
+  available: boolean;
+  profile: VoiceprintMatch | null;
+  suggestion: VoiceprintMatch | null;
+  matches: VoiceprintMatch[];
+}
+
+export interface SampleConsistencyItem {
+  sample_id: string;
+  similarity: number | null;
+  verdict: 'match' | 'different' | 'mismatch' | 'new';
+  confirmed_by_user: boolean;
+}
+
+export interface SampleConsistencyResponse {
+  available: boolean;
+  samples: SampleConsistencyItem[];
+}
 
 export interface SamplePrepareResponse {
   audio_base64: string;

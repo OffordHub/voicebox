@@ -1342,5 +1342,21 @@
     "whisperDownloading": "The transcription model is still downloading. Type exactly what's said in the clip, or click Transcribe in a minute.",
     "typeTranscript": "Type exactly what's said in the clip before saving.",
     "failed": "Couldn't trim this recording automatically. Recordings over 30 seconds can't be saved untrimmed, so please try again or record a shorter take."
+  },
+  "voiceCheck": {
+    "mismatchTitle": "This doesn't sound like {{name}}",
+    "soundsLike": "It sounds most like {{name}}. Where should this sample go?",
+    "noOtherMatch": "It doesn't match any of your other Personas either. Where should this sample go?",
+    "addToOther": "Add it to {{name}} instead",
+    "createNew": "Create a new Persona from it",
+    "confirm": "Yes, this is {{name}}, continue",
+    "confirmHint": "Children and people doing voices can vary a lot. Confirming teaches the Persona that this is them too.",
+    "addedTo": "Sample added to {{name}}",
+    "differentNote": "It sounds a little different from {{name}}'s other samples, which can add useful range.",
+    "existingMatch": "This sounds like {{name}}, who already has a Persona.",
+    "keepCreating": "Keep creating a new Persona",
+    "badgeMismatch": "Sounds like a different person from the other samples. Check it, or remove it.",
+    "badgeDifferent": "Sounds a little different from the other samples.",
+    "badgeConfirmed": "Sounds different, but you confirmed it's the same person."
   }
 }

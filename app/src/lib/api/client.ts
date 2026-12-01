@@ -52,6 +52,8 @@ import type {
   GenerationSettingsUpdate,
   TextNormalizeResponse,
   SamplePrepareResponse,
+  SampleConsistencyResponse,
+  VoiceprintCheckResponse,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -153,11 +155,13 @@ class ApiClient {
     profileId: string,
     file: File,
     referenceText: string,
+    confirmedByUser = false,
   ): Promise<ProfileSampleResponse> {
     const url = `${this.getBaseUrl()}/profiles/${profileId}/samples`;
     const formData = new FormData();
     formData.append('file', file);
     formData.append('reference_text', referenceText);
+    if (confirmedByUser) formData.append('confirmed_by_user', 'true');
 
     const response = await fetch(url, {
       method: 'POST',
@@ -512,6 +516,22 @@ class ApiClient {
       method: 'PUT',
       body: JSON.stringify(patch),
     });
+  }
+
+  async checkVoiceprint(file: File, profileId?: string): Promise<VoiceprintCheckResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (profileId) formData.append('profile_id', profileId);
+    const response = await fetch(`${this.getBaseUrl()}/voiceprint/check`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!response.ok) throw new Error(`Voice check failed (${response.status})`);
+    return response.json();
+  }
+
+  async getSampleConsistency(profileId: string): Promise<SampleConsistencyResponse> {
+    return this.request<SampleConsistencyResponse>(`/profiles/${profileId}/samples/consistency`);
   }
 
   async prepareSample(file: File, language?: string): Promise<SamplePrepareResponse> {

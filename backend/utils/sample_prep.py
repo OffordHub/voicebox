@@ -192,11 +192,6 @@ def prepare_reference_sample(
                               ["No clear speech detected. Try recording closer to the microphone."],
                               transcription_audio=capped)
 
-    if speech[0]:
-        notes.append("The recording starts mid-word, so the first phrase was left out.")
-    if speech[-1]:
-        notes.append("The recording ends mid-word, so the last phrase was left out.")
-
     min_f = int(min_seconds / FRAME_S)
     max_f = int(max_seconds / FRAME_S)
     target_f = int(target_seconds / FRAME_S)
@@ -252,6 +247,12 @@ def prepare_reference_sample(
         b = lo + int(np.argmin(db[lo:hi])) if hi > lo else a + max_f
         notes.append("No natural break was found, so the clip ends at the quietest moment "
                      "within 20 seconds.")
+    # Only mention cut-off words when the kept window actually left them out.
+    if speech[0] and a > 0:
+        notes.insert(0, "The recording starts mid-word, so the first phrase was left out.")
+    if speech[-1] and b < total_frames:
+        notes.insert(1 if speech[0] and a > 0 else 0,
+                     "The recording ends mid-word, so the last phrase was left out.")
     if (b - a) * FRAME_S < min_seconds:
         notes.append(f"Under {min_seconds:.0f} seconds of clear speech. A longer recording "
                      "usually clones better.")

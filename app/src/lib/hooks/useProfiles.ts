@@ -76,11 +76,14 @@ export function useAddSample() {
       profileId,
       file,
       referenceText,
+      confirmedByUser,
     }: {
       profileId: string;
       file: File;
       referenceText: string;
-    }) => apiClient.addProfileSample(profileId, file, referenceText),
+      /** Kept although the voiceprint check said it didn't match. */
+      confirmedByUser?: boolean;
+    }) => apiClient.addProfileSample(profileId, file, referenceText, confirmedByUser),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ['profiles', variables.profileId, 'samples'],
@@ -182,5 +185,15 @@ export function useDeleteAvatar() {
         queryKey: ['profiles', profileId],
       });
     },
+  });
+}
+
+/** How well each sample fits the rest of the profile (voiceprint comparison). */
+export function useSampleConsistency(profileId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['profiles', profileId, 'samples', 'consistency'],
+    queryFn: () => apiClient.getSampleConsistency(profileId as string),
+    enabled: !!profileId,
+    staleTime: 60_000,
   });
 }

@@ -36,7 +36,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
-import type { EffectConfig, PresetVoice, VoiceType } from '@/lib/api/types';
+import type { EffectConfig, PresetVoice, VoiceType, VoiceprintMatch } from '@/lib/api/types';
 import { LANGUAGE_CODES, LANGUAGE_OPTIONS, type LanguageCode } from '@/lib/constants/languages';
 import { useAudioPlayer } from '@/lib/hooks/useAudioPlayer';
 import { useAudioRecording } from '@/lib/hooks/useAudioRecording';
@@ -60,6 +60,7 @@ import { type ProfileFormDraft, useUIStore } from '@/stores/uiStore';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
 import { SamplePrepNotice } from './SamplePrepNotice';
+import { VoiceMatchNotice } from './VoiceMatchNotice';
 import { AudioSampleUpload } from './AudioSampleUpload';
 import { SampleList } from './SampleList';
 
@@ -156,6 +157,7 @@ export function ProfileForm() {
   const deleteAvatar = useDeleteAvatar();
   const transcribe = useTranscription();
   const samplePrep = useSamplePreparation();
+  const [existingMatch, setExistingMatch] = useState<VoiceprintMatch | null>(null);
   const { toast } = useToast();
   const [voiceSource, setVoiceSource] = useState<'clone' | 'builtin' | 'design'>('clone');
   const [designPrompt, setDesignPrompt] = useState<string>('');
@@ -421,10 +423,46 @@ export function ProfileForm() {
   }, [presetVoices, selectedPresetVoiceId]);
   // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
   async function acceptSampleFile(file: File) {
+    setExistingMatch(null);
     const prepared = await samplePrep.prepare(file, form.getValues('language'));
-    form.setValue('sampleFile', prepared ? prepared.file : file, { shouldValidate: true });
+    const finalFile = prepared ? prepared.file : file;
+    form.setValue('sampleFile', finalFile, { shouldValidate: true });
     if (prepared?.transcript) {
       form.setValue('referenceText', prepared.transcript, { shouldValidate: true });
+    }
+    // Creating a new Persona: does this voice already belong to one?
+    if (isCreating) {
+      const check = await apiClient.checkVoiceprint(finalFile).catch(() => null);
+      if (check?.available && check.suggestion) setExistingMatch(check.suggestion);
+    }
+  }
+
+  async function addSampleToExistingMatch() {
+    const match = existingMatch;
+    const file = form.getValues('sampleFile');
+    const referenceText = form.getValues('referenceText')?.trim();
+    if (!match || !file) return;
+    if (!referenceText) {
+      form.setError('referenceText', {
+        type: 'manual',
+        message: t('profileForm.validation.referenceTextRequired'),
+      });
+      return;
+    }
+    try {
+      await addSample.mutateAsync({ profileId: match.profile_id, file, referenceText });
+      toast({ title: t('voiceCheck.addedTo', { name: match.name }) });
+      setExistingMatch(null);
+      setProfileFormDraft(null);
+      form.reset();
+      samplePrep.reset();
+      setOpen(false);
+    } catch (error) {
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : String(error),
+        variant: 'destructive',
+      });
     }
   }
 
@@ -462,6 +500,7 @@ export function ProfileForm() {
     }
     form.resetField('sampleFile');
     samplePrep.reset();
+    setExistingMatch(null);
     cleanupAudio();
   }
 
@@ -1179,6 +1218,13 @@ export function ProfileForm() {
                               </TabsContent>
                             )}
                           </Tabs>
+
+                          <VoiceMatchNotice
+                            match={existingMatch}
+                            busy={addSample.isPending}
+                            onAddToExisting={() => void addSampleToExistingMatch()}
+                            onDismiss={() => setExistingMatch(null)}
+                          />
 
                           <SamplePrepNotice
                             isPreparing={samplePrep.isPreparing}

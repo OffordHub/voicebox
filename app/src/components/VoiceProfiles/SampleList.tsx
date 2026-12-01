@@ -15,10 +15,38 @@ import { Slider } from '@/components/ui/slider';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
-import { useDeleteSample, useProfileSamples, useUpdateSample } from '@/lib/hooks/useProfiles';
+import {
+  useDeleteSample,
+  useProfileSamples,
+  useSampleConsistency,
+  useUpdateSample,
+} from '@/lib/hooks/useProfiles';
+import type { SampleConsistencyItem } from '@/lib/api/types';
 import { formatAudioDuration } from '@/lib/utils/audio';
 import { cn } from '@/lib/utils/cn';
 import { SampleUpload } from './SampleUpload';
+
+/** Flags a sample whose voice doesn't match the profile's other samples. */
+function SampleFitBadge({ item }: { item?: SampleConsistencyItem }) {
+  const { t } = useTranslation();
+  if (!item || item.verdict === 'match' || item.verdict === 'new') return null;
+  if (item.confirmed_by_user) {
+    return (
+      <p className="text-xs text-muted-foreground mt-0.5" data-testid="sample-fit-badge">
+        {t('voiceCheck.badgeConfirmed')}
+      </p>
+    );
+  }
+  const strong = item.verdict === 'mismatch';
+  return (
+    <p
+      className={cn('text-xs mt-0.5', strong ? 'text-destructive' : 'text-muted-foreground')}
+      data-testid="sample-fit-badge"
+    >
+      {strong ? t('voiceCheck.badgeMismatch') : t('voiceCheck.badgeDifferent')}
+    </p>
+  );
+}
 
 interface MiniSamplePlayerProps {
   audioUrl: string;
@@ -152,6 +180,10 @@ interface SampleListProps {
 export function SampleList({ profileId }: SampleListProps) {
   const { t } = useTranslation();
   const { data: samples, isLoading } = useProfileSamples(profileId);
+  const { data: consistency } = useSampleConsistency(profileId);
+  const consistencyById = new Map(
+    (consistency?.available ? consistency.samples : []).map((c) => [c.sample_id, c]),
+  );
   const deleteSample = useDeleteSample();
   const updateSample = useUpdateSample();
   const { toast } = useToast();
@@ -282,6 +314,7 @@ export function SampleList({ profileId }: SampleListProps) {
                         <p className="text-sm font-medium line-clamp-2 leading-snug">
                           {sample.reference_text}
                         </p>
+                        <SampleFitBadge item={consistencyById.get(sample.id)} />
                       </div>
 
                       {/* Action Buttons */}

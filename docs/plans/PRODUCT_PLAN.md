@@ -21,14 +21,19 @@ merged into `main` only through reviewed pull requests.
 | Consent | Required checkbox with a stored timestamp ("This is my voice" or "I have this person's permission"); Detailed Personas also keep a spoken consent clip. Wording to be reviewed by a lawyer before sale |
 | Export | Choose **full mixed soundtrack** or **one file per character**; clips numbered in order |
 
-### Build order (agreed 2026-11-30)
-1. Fix stray words at the start of generations (clean samples) ✅ in progress
-2. App shell and naming (Vocaloom, Account Name, Personas, Scenes)
-3. Scene editor: script box, edit lines, cut/duplicate, fade handles, clip volume, effects panel, export
-4. Quick vs Detailed Personas (with style-aware sample selection)
-5. Conversations
-6. Emotion palette (drag an emotion onto words)
-7. Voice Color Mixer (calibrated from the Persona's own voice)
+### Build order (updated 2026-12-01)
+1. Fix stray words at the start of generations (clean samples) ✅
+2. Voice quality track:
+   a. Voiceprints and sample checks (wrong-person detection, consistency) ✅
+   b. Style tags (incl. "Singing", excluded from speech cloning) and smart sample selection
+   c. Video and long-recording importer (with "who is this?" matching)
+   d. Voice Coverage ring and checklist
+3. App shell and naming (Vocaloom, Account Name, Personas, Scenes)
+4. Scene editor: script box, edit lines, cut/duplicate, fade handles, clip volume, effects panel, export
+5. Quick vs Detailed Personas
+6. Conversations
+7. Emotion palette (drag an emotion onto words)
+8. Voice Color Mixer (calibrated from the Persona's own voice)
 
 ---
 
@@ -308,4 +313,31 @@ and hear changes immediately.
   a Persona is.
 - Big changes can be applied to the reference audio before cloning, rather than to the
   output, for more natural results.
+
+## 16. Voiceprints and sample checks
+
+- Each sample stores a speaker embedding from Chatterbox's voice encoder (MIT, ~6 MB,
+  `ResembleAI/chatterbox/ve.safetensors`, runs on CPU). Missing ones are backfilled.
+- A new clip is compared with the Persona's **closest** sample, not the average, so a
+  Persona with several distinct voices (a child's normal and silly voice) still rejects
+  strangers.
+- Tolerance adapts per Persona from its own samples (median/MAD, so one wrong sample
+  can't loosen it), and is gentler with a single sample.
+- Adding a sample that doesn't match: "This doesn't sound like Ryan. It sounds most like
+  Sophia." Then **Add it to Sophia instead** / **Create a new Persona from it** / **Yes,
+  this is Ryan, continue** (remembered as `confirmed_by_user`).
+- Creating a Persona from a voice that already has one: "This sounds like Sophia: add it
+  to her instead?"
+- The sample list flags samples that don't fit the rest.
+- `POST /voiceprint/check`, `GET /profiles/{id}/samples/consistency`.
+- Thresholds (`MATCH_SIMILARITY` 0.80, `MISMATCH_SIMILARITY` 0.68) are starting points
+  to tune against real family recordings.
+
+## 17. Voice Coverage ring (planned)
+
+A ring next to each Persona's name, Face ID style, filled by segments: Amount, Quality,
+Emotional range, Pitch range, Sound (phoneme) coverage, Speaking types. Levels Starter,
+Good, Great and Studio (fine-tune ready). Clicking it opens a checklist of what's missing,
+with buttons. It is fed by voiceprint consistency, style tags, the voice analysis shared
+with the Voice Color Mixer, and the self-check.
 

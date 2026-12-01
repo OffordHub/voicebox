@@ -73,9 +73,41 @@ class ProfileSampleResponse(BaseModel):
     profile_id: str
     audio_path: str
     reference_text: str
+    confirmed_by_user: bool = False
 
     class Config:
         from_attributes = True
+
+
+class VoiceprintMatch(BaseModel):
+    profile_id: str
+    name: str
+    similarity: Optional[float] = None
+    # match | different | mismatch | new (profile has no samples yet)
+    verdict: str
+    sample_count: int
+    confidence: str
+
+
+class VoiceprintCheckResponse(BaseModel):
+    """Does a clip sound like a profile, and which profile does it sound most like."""
+
+    available: bool
+    profile: Optional[VoiceprintMatch] = None
+    suggestion: Optional[VoiceprintMatch] = None
+    matches: list[VoiceprintMatch] = []
+
+
+class SampleConsistencyItem(BaseModel):
+    sample_id: str
+    similarity: Optional[float] = None
+    verdict: str
+    confirmed_by_user: bool = False
+
+
+class SampleConsistencyResponse(BaseModel):
+    available: bool
+    samples: list[SampleConsistencyItem] = []
 
 
 class GenerationRequest(BaseModel):

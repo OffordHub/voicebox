@@ -29,10 +29,15 @@ import { useSystemAudioCapture } from '@/lib/hooks/useSystemAudioCapture';
 import { useSamplePreparation } from '@/lib/hooks/useSamplePreparation';
 import { useTranscription } from '@/lib/hooks/useTranscription';
 import { usePlatform } from '@/platform/PlatformContext';
+import { useUIStore } from '@/stores/uiStore';
+import { apiClient } from '@/lib/api/client';
+import type { VoiceprintMatch } from '@/lib/api/types';
+import { useTranslation } from 'react-i18next';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
 import { AudioSampleUpload } from './AudioSampleUpload';
 import { SamplePrepNotice } from './SamplePrepNotice';
+import { VoiceMismatchDialog } from './VoiceMismatchDialog';
 
 const sampleSchema = z.object({
   file: z.instanceof(File, { message: 'Please select an audio file' }),
@@ -54,7 +59,15 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   const platform = usePlatform();
   const addSample = useAddSample();
   const transcribe = useTranscription();
+  const { t } = useTranslation();
   const samplePrep = useSamplePreparation();
+  const [mismatch, setMismatch] = useState<{
+    data: SampleFormValues;
+    suggestion: VoiceprintMatch | null;
+  } | null>(null);
+  const setProfileFormDraft = useUIStore((state) => state.setProfileFormDraft);
+  const setProfileDialogOpen = useUIStore((state) => state.setProfileDialogOpen);
+  const setEditingProfileId = useUIStore((state) => state.setEditingProfileId);
   const { data: profile } = useProfile(profileId);
   const { toast } = useToast();
   const [mode, setMode] = useState<'upload' | 'record' | 'system'>('upload');
@@ -179,18 +192,41 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   }
 
   async function onSubmit(data: SampleFormValues) {
+    // Does this sound like the Persona? If clearly not, ask before saving.
+    const check = await apiClient.checkVoiceprint(data.file, profileId).catch(() => null);
+    if (check?.available && check.profile?.verdict === 'mismatch') {
+      setMismatch({ data, suggestion: check.suggestion });
+      return;
+    }
+    await saveSample(profileId, data, {
+      confirmed: false,
+      different: check?.available === true && check.profile?.verdict === 'different',
+    });
+  }
+
+  async function saveSample(
+    targetProfileId: string,
+    data: SampleFormValues,
+    opts: { confirmed: boolean; different?: boolean; targetName?: string },
+  ) {
     try {
       await addSample.mutateAsync({
-        profileId,
+        profileId: targetProfileId,
         file: data.file,
         referenceText: data.referenceText,
+        confirmedByUser: opts.confirmed,
       });
 
       toast({
-        title: 'Sample added',
-        description: 'Audio sample has been added successfully.',
+        title: opts.targetName
+          ? t('voiceCheck.addedTo', { name: opts.targetName })
+          : 'Sample added',
+        description: opts.different
+          ? t('voiceCheck.differentNote', { name: profile?.name ?? '' })
+          : 'Audio sample has been added successfully.',
       });
 
+      setMismatch(null);
       handleOpenChange(false);
     } catch (error) {
       toast({
@@ -199,6 +235,30 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
         variant: 'destructive',
       });
     }
+  }
+
+  async function createPersonaFromSample(data: SampleFormValues) {
+    const buffer = await data.file.arrayBuffer();
+    let binary = '';
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    setProfileFormDraft({
+      name: '',
+      description: '',
+      language: profile?.language ?? 'en',
+      personality: '',
+      referenceText: data.referenceText,
+      sampleMode: 'upload',
+      voiceSource: 'clone',
+      sampleFileName: data.file.name,
+      sampleFileType: data.file.type || 'audio/wav',
+      // ProfileForm restores drafts from a data URL (data:<type>;base64,<data>).
+      sampleFileData: `data:${data.file.type || 'audio/wav'};base64,${btoa(binary)}`,
+    });
+    setMismatch(null);
+    handleOpenChange(false);
+    setEditingProfileId(null);
+    setProfileDialogOpen(true);
   }
 
   function handleOpenChange(newOpen: boolean) {
@@ -234,6 +294,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
@@ -367,5 +428,23 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
         </Form>
       </DialogContent>
     </Dialog>
+    <VoiceMismatchDialog
+      open={!!mismatch}
+      profileName={profile?.name ?? ''}
+      suggestion={mismatch?.suggestion ?? null}
+      busy={addSample.isPending}
+      onAddToSuggestion={() => {
+        if (mismatch?.suggestion) {
+          void saveSample(mismatch.suggestion.profile_id, mismatch.data, {
+            confirmed: false,
+            targetName: mismatch.suggestion.name,
+          });
+        }
+      }}
+      onCreateNew={() => mismatch && void createPersonaFromSample(mismatch.data)}
+      onConfirm={() => mismatch && void saveSample(profileId, mismatch.data, { confirmed: true })}
+      onCancel={() => setMismatch(null)}
+    />
+    </>
   );
 }

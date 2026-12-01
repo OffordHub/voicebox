@@ -241,6 +241,8 @@ async def add_profile_sample(
     audio_path: str,
     reference_text: str,
     db: Session,
+    *,
+    confirmed_by_user: bool = False,
 ) -> ProfileSampleResponse:
     """
     Add a sample to a voice profile.
@@ -279,7 +281,18 @@ async def add_profile_sample(
         profile_id=profile_id,
         audio_path=config.to_storage_path(dest_path),
         reference_text=reference_text,
+        confirmed_by_user=confirmed_by_user,
     )
+
+    # Voiceprint for same-speaker checks; best effort, never blocks the save.
+    try:
+        from . import voiceprint
+
+        if await asyncio.to_thread(voiceprint.is_available):
+            vec = await asyncio.to_thread(voiceprint.embed_audio, audio, sr)
+            voiceprint.store_sample_voiceprint(db_sample, vec)
+    except Exception:
+        logger.exception("Could not compute voiceprint for new sample")
 
     db.add(db_sample)
 
