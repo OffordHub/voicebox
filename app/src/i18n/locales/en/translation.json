@@ -1339,7 +1339,7 @@
     "kept": "Kept the best {{kept}} s of {{original}} s.",
     "keptAll": "Kept all {{kept}} s of your recording.",
     "reviewTranscript": "Check that the transcript matches exactly what's said in the clip, then save. Any mismatch can make the voice say extra words.",
-    "whisperDownloading": "The transcription model is still downloading. Type exactly what's said in the clip, or click Transcribe in a minute.",
+    "whisperDownloading": "The transcription model is downloading for the first time. The transcript will fill in here automatically when it's ready (a minute or two), or you can type it yourself.",
     "typeTranscript": "Type exactly what's said in the clip before saving.",
     "failed": "Couldn't trim this recording automatically. Recordings over 30 seconds can't be saved untrimmed, so please try again or record a shorter take."
   },

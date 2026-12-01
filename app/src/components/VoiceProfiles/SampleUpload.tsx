@@ -159,7 +159,12 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
 
   // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
   async function acceptSampleFile(file: File) {
-    const prepared = await samplePrep.prepare(file, profile?.language);
+    const prepared = await samplePrep.prepare(file, profile?.language, (text) => {
+      // Transcript arrived after the Whisper model finished downloading.
+      if (!form.getValues('referenceText')?.trim()) {
+        form.setValue('referenceText', text, { shouldValidate: true });
+      }
+    });
     form.setValue('file', prepared ? prepared.file : file, { shouldValidate: true });
     if (prepared?.transcript) {
       form.setValue('referenceText', prepared.transcript, { shouldValidate: true });

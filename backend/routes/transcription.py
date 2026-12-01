@@ -140,6 +140,32 @@ def _preferred_stt_model() -> str | None:
         return None
 
 
+# Most to least accurate; used to fall back to whatever is already downloaded.
+_WHISPER_FALLBACK_ORDER = ("turbo", "large", "medium", "small", "base")
+
+
+def _whisper_for_samples(preferred: str | None):
+    """The preferred Whisper size if it's downloaded, otherwise the best one that is.
+
+    A missing preferred model starts downloading in the background so later
+    samples use it, but this sample is transcribed now with what's available
+    instead of coming back empty. Raises the usual HTTP 202 only when no
+    Whisper model is downloaded at all.
+    """
+    try:
+        return _whisper_ready_or_202(preferred)
+    except HTTPException as e:
+        if e.status_code != 202:
+            raise
+        whisper_model = transcribe.get_whisper_model()
+        for size in _WHISPER_FALLBACK_ORDER:
+            loaded = whisper_model.is_loaded() and whisper_model.model_size == size
+            if loaded or whisper_model._is_model_cached(size):
+                logger.info("Whisper %s still downloading; transcribing sample with %s", preferred, size)
+                return whisper_model, size
+        raise
+
+
 @router.post("/samples/prepare", response_model=models.SamplePrepareResponse)
 async def prepare_sample(
     file: UploadFile = File(...),
@@ -196,7 +222,7 @@ async def prepare_sample(
 
                 from ..services.refinement import collapse_repetitive_artifacts
 
-                whisper_model, model_size = _whisper_ready_or_202(model or _preferred_stt_model())
+                whisper_model, model_size = _whisper_for_samples(model or _preferred_stt_model())
                 await load_stt_model(whisper_model, model_size)
                 raw = await whisper_model.transcribe(kept_path, language, model_size)
                 # Safety net for Whisper's looping hallucinations.

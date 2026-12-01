@@ -164,13 +164,58 @@ def test_prepare_endpoint_reports_whisper_downloading(client, monkeypatch):
     def downloading(m):
         raise HTTPException(status_code=202, detail={"downloading": True})
 
+    class NothingDownloaded:
+        model_size = "base"
+
+        def is_loaded(self):
+            return False
+
+        def _is_model_cached(self, size):
+            return False
+
     monkeypatch.setattr(transcription, "_whisper_ready_or_202", downloading)
+    monkeypatch.setattr(transcription.transcribe, "get_whisper_model", lambda: NothingDownloaded())
     resp = client.post(
         "/samples/prepare",
         files={"file": ("take.wav", _wav_bytes(_long_take()), "audio/wav")},
     )
     assert resp.status_code == 200
     assert resp.json()["transcript_status"] == "downloading"
+
+
+def test_prepare_endpoint_uses_downloaded_whisper_while_turbo_downloads(client, monkeypatch):
+    """Turbo still downloading must not leave the transcript empty when "base" is there."""
+    from fastapi import HTTPException
+
+    from backend.routes import transcription
+
+    used = {}
+
+    class OnlyBase:
+        model_size = "base"
+
+        def is_loaded(self):
+            return False
+
+        def _is_model_cached(self, size):
+            return size == "base"
+
+        async def transcribe(self, path, language, model_size):
+            used["size"] = model_size
+            return "Daddy, can we play dolls?"
+
+    def downloading(m):
+        raise HTTPException(status_code=202, detail={"downloading": True})
+
+    monkeypatch.setattr(transcription, "_whisper_ready_or_202", downloading)
+    monkeypatch.setattr(transcription.transcribe, "get_whisper_model", lambda: OnlyBase())
+    resp = client.post(
+        "/samples/prepare",
+        files={"file": ("take.wav", _wav_bytes(_long_take()), "audio/wav")},
+    )
+    assert resp.json()["transcript_status"] == "ok"
+    assert resp.json()["transcript"] == "Daddy, can we play dolls?"
+    assert used["size"] == "base"
 
 
 def test_prepare_endpoint_rejects_unreadable_audio(client):

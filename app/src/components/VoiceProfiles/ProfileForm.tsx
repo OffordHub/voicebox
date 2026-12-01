@@ -424,7 +424,12 @@ export function ProfileForm() {
   // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
   async function acceptSampleFile(file: File) {
     setExistingMatch(null);
-    const prepared = await samplePrep.prepare(file, form.getValues('language'));
+    const prepared = await samplePrep.prepare(file, form.getValues('language'), (text) => {
+      // Transcript arrived after the Whisper model finished downloading.
+      if (!form.getValues('referenceText')?.trim()) {
+        form.setValue('referenceText', text, { shouldValidate: true });
+      }
+    });
     const finalFile = prepared ? prepared.file : file;
     form.setValue('sampleFile', finalFile, { shouldValidate: true });
     if (prepared?.transcript) {
