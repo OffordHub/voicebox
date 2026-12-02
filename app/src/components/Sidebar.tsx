@@ -21,9 +21,9 @@ const tabs: Array<{
   label?: string;
 }> = [
   { id: 'main', path: '/', icon: Volume2, labelKey: 'nav.generate' },
+  { id: 'voices', path: '/voices', icon: Mic, labelKey: 'nav.voices' },
   { id: 'stories', path: '/stories', icon: AudioLines, labelKey: 'nav.stories' },
   { id: 'captures', path: '/captures', icon: Captions, labelKey: 'nav.captures' },
-  { id: 'voices', path: '/voices', icon: Mic, labelKey: 'nav.voices' },
   { id: 'effects', path: '/effects', icon: Wand2, labelKey: 'nav.effects' },
   { id: 'models', path: '/models', icon: Box, labelKey: 'nav.models' },
   { id: 'settings', path: '/settings', icon: Settings, labelKey: 'nav.settings' },
