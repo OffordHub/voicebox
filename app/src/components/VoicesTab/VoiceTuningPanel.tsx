@@ -5,7 +5,15 @@ import { useTranslation } from 'react-i18next';
 import { AutoCompareDialog } from '@/components/History/AutoCompareDialog';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { apiClient } from '@/lib/api/client';
+import type { ReferenceMode } from '@/lib/api/types';
 
 const ENGINE_LABELS: Record<string, string> = {
   qwen: 'Qwen3-TTS',
@@ -41,6 +49,11 @@ export function VoiceTuningPanel({
       apiClient.updateVoiceTuning(profileId, { auto_correct: enabled }),
     onSuccess: (data) => queryClient.setQueryData(['voice-tuning', profileId], data),
   });
+  const setMode = useMutation({
+    mutationFn: (mode: ReferenceMode) =>
+      apiClient.updateVoiceTuning(profileId, { reference_mode: mode }),
+    onSuccess: (data) => queryClient.setQueryData(['voice-tuning', profileId], data),
+  });
 
   const corrections = Object.entries(tuning?.corrections ?? {});
   const best = tuning?.auto_tuned;
@@ -74,6 +87,26 @@ export function VoiceTuningPanel({
           <p className="text-xs text-muted-foreground">{t('voiceTuning.notYet')}</p>
         )
       )}
+
+      <div className="space-y-1">
+        <div className="text-xs font-medium">{t('voiceTuning.referenceTitle')}</div>
+        <Select
+          value={tuning?.reference_mode ?? 'all'}
+          onValueChange={(v) => setMode.mutate(v as ReferenceMode)}
+        >
+          <SelectTrigger className="h-8 text-xs" data-testid="reference-mode-select">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(['all', 'extended', 'focused'] as const).map((m) => (
+              <SelectItem key={m} value={m} className="text-xs">
+                {t(`voiceTuning.reference.${m}`)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-[11px] text-muted-foreground">{t('voiceTuning.referenceHint')}</p>
+      </div>
 
       {corrections.length > 0 && (
         <div className="space-y-1.5">

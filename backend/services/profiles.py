@@ -621,9 +621,12 @@ async def update_profile_sample(
     return ProfileSampleResponse.model_validate(sample)
 
 
-def _select_reference_samples(db: Session, profile_id: str, samples: list, style: str | None) -> list:
+def _select_reference_samples(
+    db: Session, profile_id: str, samples: list, style: str | None, reference_mode: str | None = None
+) -> list:
     """Choose which samples to clone from: matching style, best voiceprint fit,
-    about 10 s of audio, never singing. Falls back to all samples on error."""
+    as much audio as the Persona's reference amount allows (all / extended /
+    focused), never singing. Falls back to all samples on error."""
     if len(samples) <= 1:
         return samples
     try:
@@ -658,10 +661,14 @@ def _select_reference_samples(db: Session, profile_id: str, samples: list, style
                 confirmed=bool(getattr(sample, "confirmed_by_user", False)),
             ))
             by_id[sample.id] = sample
-        chosen = [by_id[c.id] for c in choose_samples(infos, style)]
+        if reference_mode is None:
+            from . import voice_tuning
+
+            reference_mode = voice_tuning.get(db, profile_id).get("reference_mode")
+        chosen = [by_id[c.id] for c in choose_samples(infos, style, reference_mode)]
         logger.info(
-            "Cloning profile %s (style=%s) from %d of %d samples",
-            profile_id, style or "natural", len(chosen), len(samples),
+            "Cloning profile %s (style=%s, reference=%s) from %d of %d samples",
+            profile_id, style or "natural", reference_mode, len(chosen), len(samples),
         )
         return chosen or samples
     except Exception:
@@ -675,6 +682,7 @@ async def create_voice_prompt_for_profile(
     use_cache: bool = True,
     engine: str = "qwen",
     style: str | None = None,
+    reference_mode: str | None = None,
 ) -> dict:
     """
     Create a voice prompt from a profile.
@@ -734,7 +742,7 @@ async def create_voice_prompt_for_profile(
     if not samples:
         raise ValueError(f"No samples found for profile {profile_id}")
 
-    samples = _select_reference_samples(db, profile_id, samples, style)
+    samples = _select_reference_samples(db, profile_id, samples, style, reference_mode)
 
     tts_model = get_tts_backend_for_engine(engine)
 

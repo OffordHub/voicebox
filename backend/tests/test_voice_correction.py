@@ -95,3 +95,20 @@ def test_apply_for_profile_respects_switch(db, persona, monkeypatch):  # noqa: F
     assert voice_tuning.apply_for_profile(persona.id, "chatterbox", audio, SR) is audio
     voice_tuning.set_auto_correct(db, persona.id, False)
     assert voice_tuning.apply_for_profile(persona.id, "qwen", audio, SR) is audio
+
+
+def test_corrections_only_apply_to_the_reference_amount_they_were_measured_with(db, persona, monkeypatch):  # noqa: F811
+    import json
+
+    def fake_get_db():
+        yield db
+
+    monkeypatch.setattr(voice_tuning, "get_db", fake_get_db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    # A correction saved before reference amounts existed (measured with "focused").
+    persona.voice_tuning = json.dumps({"corrections": {"qwen": {"pitch_semitones": 2.0, "stretch": 0.8}}})
+    db.commit()
+    assert voice_tuning.get(db, persona.id)["reference_mode"] == "all"
+    assert voice_tuning.correction_for(persona.id, "qwen") is None
+    voice_tuning.set_reference_mode(db, persona.id, "focused")
+    assert voice_tuning.correction_for(persona.id, "qwen") is not None

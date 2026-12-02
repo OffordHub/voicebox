@@ -58,12 +58,35 @@ def normalize_style(style: str | None) -> str:
     return style if style in STYLES else DEFAULT_STYLE
 
 
-def choose_samples(samples: list[SampleInfo], style: str | None = None) -> list[SampleInfo]:
+# How much reference audio to clone from. Voicebox originally glued every sample
+# together ("all"), and a real user's clone sounded more like him that way than
+# with only the best ~10 s ("focused"), so "all" is the default, capped so a
+# 47-sample Detailed Persona doesn't become a six-minute reference.
+REFERENCE_MODES: dict[str, tuple[float, int]] = {
+    # mode: (target seconds, max samples)
+    "all": (90.0, 40),
+    "extended": (30.0, 8),
+    "focused": (TARGET_SECONDS, MAX_SAMPLES),
+}
+DEFAULT_REFERENCE_MODE = "all"
+
+
+def normalize_reference_mode(mode: str | None) -> str:
+    return mode if mode in REFERENCE_MODES else DEFAULT_REFERENCE_MODE
+
+
+def choose_samples(
+    samples: list[SampleInfo],
+    style: str | None = None,
+    reference_mode: str | None = "focused",
+) -> list[SampleInfo]:
     """Return the samples to build the cloning reference from (never empty if
     *samples* isn't)."""
     if not samples:
         return []
     wanted = normalize_style(style)
+    mode = normalize_reference_mode(reference_mode)
+    target, max_samples = REFERENCE_MODES[mode]
 
     speech = [s for s in samples if normalize_style(s.style) not in NON_SPEECH_STYLES]
     pool = speech or list(samples)  # a Persona with only singing still works
@@ -84,14 +107,21 @@ def choose_samples(samples: list[SampleInfo], style: str | None = None) -> list[
     def take(items: list[SampleInfo], until: float) -> None:
         nonlocal total
         for s in items:
-            if total >= until or len(chosen) >= MAX_SAMPLES:
+            if total >= until or len(chosen) >= max_samples:
                 return
             chosen.append(s)
             total += s.duration
 
-    take(exact, TARGET_SECONDS)
-    if total < MIN_SECONDS:
-        take(natural, TARGET_SECONDS)
+    take(exact, target)
+    if mode == "focused":
+        if total < MIN_SECONDS:
+            take(natural, target)
+    else:
+        # Extended/all: fill with natural samples; with no particular style
+        # asked for, every speaking style counts (Voicebox's original behavior).
+        take(natural, target)
+        if wanted == DEFAULT_STYLE:
+            take(others, target)
     if not chosen:
-        take(others, TARGET_SECONDS)
+        take(others, target)
     return chosen

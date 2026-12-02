@@ -385,6 +385,16 @@ Real result (2026-12-02, the user's own voice): Chatterbox take 1 matched with n
 noticeable differences; Qwen3-TTS 1.7B came out ~2 semitones low, ~22% flatter and
 ~31% faster, which explains the family's "doesn't sound exactly like me".
 
+Phase 3 ✅ (2026-12-02, after user feedback that every new take sounded less like him
+than the earlier tests, which glued all samples together)
+- **Reference amount** per Persona: All samples (default again, capped at ~90 s /
+  40 samples), Extended (~30 s), Focused (best ~10 s, the Phase 1-2 behavior).
+- Auto-compare tests **models × reference amounts**; "Use this" saves both.
+- **Benchmark:** an earlier clip from the Persona's history can be scored and played
+  next to the new takes.
+- Corrections are tied to the reference amount they were measured with; older ones
+  count as Focused.
+
 Next phases
 - **Family A/B test:** blind comparison of two clips (optionally including a real
   recording as a control).

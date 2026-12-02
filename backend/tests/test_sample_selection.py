@@ -3,8 +3,8 @@
 from backend.services.sample_selection import SampleInfo, choose_samples, normalize_style
 
 
-def s(id, style, duration=12.0, fit=0.9, verdict="match", confirmed=False):
-    return SampleInfo(id=id, style=style, duration=duration, fit=fit, verdict=verdict, confirmed=confirmed)
+def s(sample_id, style, duration=12.0, fit=0.9, verdict="match", confirmed=False):
+    return SampleInfo(id=sample_id, style=style, duration=duration, fit=fit, verdict=verdict, confirmed=confirmed)
 
 
 def ids(chosen):
@@ -137,7 +137,49 @@ async def test_voice_prompt_uses_style_matched_sample(db, persona, monkeypatch, 
     backend = RecordingBackend()
     monkeypatch.setattr("backend.backends.get_tts_backend_for_engine", lambda engine: backend)
     prompt = await profiles.create_voice_prompt_for_profile(
-        persona.id, db, use_cache=False, engine="chatterbox", style=style
+        persona.id, db, use_cache=False, engine="chatterbox", style=style, reference_mode="focused"
     )
     assert backend.calls == [("single", expected)]
     assert prompt["ref_text"] == expected
+
+
+async def test_default_reference_uses_all_speech_samples(db, persona, monkeypatch):
+    """Voicebox's original behavior (every sample glued together) is the default
+    again, but singing is still left out."""
+    backend = RecordingBackend()
+    monkeypatch.setattr("backend.backends.get_tts_backend_for_engine", lambda engine: backend)
+    await profiles.create_voice_prompt_for_profile(persona.id, db, use_cache=False, engine="qwen")
+    kind, texts = backend.calls[0]
+    assert kind == "combined"
+    assert set(texts.split(" | ")) == {"natural talk", "so excited"}
+
+
+async def test_persona_reference_mode_setting_is_used(db, persona, monkeypatch):
+    from backend.services import voice_tuning
+
+    backend = RecordingBackend()
+    monkeypatch.setattr("backend.backends.get_tts_backend_for_engine", lambda engine: backend)
+    voice_tuning.set_reference_mode(db, persona.id, "focused")
+    await profiles.create_voice_prompt_for_profile(persona.id, db, use_cache=False, engine="qwen")
+    assert backend.calls == [("single", "natural talk")]
+
+
+def test_reference_modes_take_more_audio():
+    samples = [s(f"n{i}", "natural", duration=12.0, fit=0.9 - i * 0.01) for i in range(6)] + [
+        s("e1", "excited", duration=12.0)
+    ]
+    assert ids(choose_samples(samples, None, "focused")) == ["n0"]
+    assert ids(choose_samples(samples, None, "extended")) == ["n0", "n1", "n2"]
+    assert len(choose_samples(samples, None, "all")) == 7  # every speaking sample
+    # A requested style still leads, and other styles stay out.
+    excited_all = ids(choose_samples(samples, "excited", "all"))
+    assert excited_all[0] == "e1"
+    assert "e1" in excited_all
+    assert len(excited_all) == 7
+
+
+def test_all_mode_is_capped():
+    samples = [s(f"n{i}", "natural", duration=20.0) for i in range(10)]
+    chosen = choose_samples(samples, None, "all")
+    assert sum(c.duration for c in chosen) <= 90.0 + 20.0
+    assert len(chosen) < 10

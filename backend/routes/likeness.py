@@ -45,7 +45,13 @@ async def start_likeness_compare(profile_id: str, data: models.LikenessCompareRe
 
     try:
         job = likeness_compare.start_compare(
-            profile_id, data.text, data.style, data.models, data.takes_per_model
+            profile_id,
+            data.text,
+            data.style,
+            data.models,
+            data.takes_per_model,
+            reference_modes=data.reference_modes,
+            benchmark_generation_id=data.benchmark_generation_id,
         )
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -119,6 +125,7 @@ def _tuning_response(profile_id: str, data: dict) -> "models.VoiceTuningResponse
         },
         running=bool(job and not job.to_dict()["finished"]),
         running_auto=bool(job and job.auto and not job.to_dict()["finished"]),
+        reference_mode=data.get("reference_mode") or "all",
     )
 
 
@@ -138,11 +145,18 @@ async def get_voice_tuning(profile_id: str, db: Session = Depends(get_db)):
 async def update_voice_tuning(
     profile_id: str, data: models.VoiceTuningUpdate, db: Session = Depends(get_db)
 ):
-    """Turn automatic pitch/speed correction on or off for this Persona."""
+    """Turn automatic pitch/speed correction on or off, or change how much of
+    the Persona's sample audio is cloned from (all / extended / focused)."""
     from ..services import voice_tuning
 
     try:
-        result = voice_tuning.set_auto_correct(db, profile_id, data.auto_correct)
+        result = voice_tuning.get(db, profile_id)
+        if data.auto_correct is not None:
+            result = voice_tuning.set_auto_correct(db, profile_id, data.auto_correct)
+        if data.reference_mode is not None:
+            result = voice_tuning.set_reference_mode(db, profile_id, data.reference_mode)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     return _tuning_response(profile_id, result)

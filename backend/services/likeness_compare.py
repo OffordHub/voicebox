@@ -49,6 +49,8 @@ class Take:
     noticeable: list[str] = field(default_factory=list)  # plain-language differences
     error: str | None = None
     differences: list[dict] = field(default_factory=list, repr=False)  # full trait comparison
+    reference_mode: str = "all"     # all | extended | focused (how many samples were cloned from)
+    is_benchmark: bool = False      # an earlier clip from the history, scored for comparison
 
 
 @dataclass
@@ -63,6 +65,7 @@ class CompareJob:
     auto: bool = False          # started automatically for a new Persona
     finalized: bool = False
     corrections: dict | None = None
+    benchmark_text: str | None = None
 
     @property
     def dir(self) -> Path:
@@ -133,9 +136,14 @@ def start_compare(
     models: list[str] | None = None,
     takes_per_model: int = 2,
     auto: bool = False,
+    reference_modes: list[str] | None = None,
+    benchmark_generation_id: str | None = None,
 ) -> CompareJob:
-    """Queue a comparison. *models* are "engine:model_size" keys; default is
-    every downloaded voice-cloning model."""
+    """Queue a comparison. *models* are "engine:model_size" keys (default:
+    every downloaded voice-cloning model). Every model is tried with each of
+    *reference_modes* (default: the Persona's current one). An optional
+    *benchmark_generation_id* (an earlier clip) is scored alongside."""
+    from .sample_selection import REFERENCE_MODES
     from .task_queue import enqueue_generation
 
     _cleanup_old_jobs()
@@ -147,8 +155,22 @@ def start_compare(
         if (profile.voice_type or "cloned") != "cloned":
             raise ValueError("Auto-compare works with cloned voices (made from recordings)")
         name = profile.name
+        from . import voice_tuning
+
+        current_mode = voice_tuning.read(profile).get("reference_mode")
+        benchmark = None
+        if benchmark_generation_id:
+            from ..database import Generation as DBGeneration
+
+            benchmark = db.query(DBGeneration).filter_by(id=benchmark_generation_id).first()
+            if benchmark is None or benchmark.profile_id != profile_id or not benchmark.audio_path:
+                raise ValueError("That earlier clip can't be used as a benchmark")
+            benchmark_path = config.resolve_storage_path(benchmark.audio_path)
+            benchmark_engine = benchmark.engine or "qwen"
+            benchmark_text = benchmark.text
     finally:
         db.close()
+    modes = [m for m in (reference_modes or [current_mode]) if m in REFERENCE_MODES] or [current_mode]
 
     available = {m["key"]: m for m in available_models()}
     keys = models or [k for k, m in available.items() if m["downloaded"]]
@@ -169,10 +191,20 @@ def start_compare(
         auto=auto,
     )
     for m in chosen:
-        for seed in seeds[:takes_per_model]:
-            job.takes.append(Take(index=len(job.takes), engine=m["engine"], model_size=m["model_size"],
-                                  label=m["label"], seed=seed))
+        for mode in modes:
+            for seed in seeds[:takes_per_model]:
+                job.takes.append(Take(index=len(job.takes), engine=m["engine"], model_size=m["model_size"],
+                                      label=m["label"], seed=seed, reference_mode=mode))
     job.dir.mkdir(parents=True, exist_ok=True)
+    if benchmark is not None:
+        bench = Take(index=len(job.takes), engine=benchmark_engine, model_size="", seed=0,
+                     label="Earlier clip", is_benchmark=True, reference_mode="")
+        job.takes.append(bench)
+        try:
+            shutil.copyfile(benchmark_path, job.audio_path(bench.index))
+        except OSError as e:
+            raise ValueError(f"Couldn't read the earlier clip: {e}") from e
+        job.benchmark_text = benchmark_text
     _jobs[job.id] = job
     for take in job.takes:
         enqueue_generation(_queue_id(job, take), _run_take(job, take))
@@ -192,22 +224,27 @@ async def _run_take(job: CompareJob, take: Take) -> None:
         return
     take.status = "generating"
     try:
-        wav = await generate_audio_sync(
-            profile_id=job.profile_id,
-            text=job.text,
-            language="en",
-            engine=take.engine,
-            model_size=take.model_size,
-            seed=take.seed,
-            style=job.style,
-            apply_correction=False,  # measure the model as it is
-        )
         path = job.audio_path(take.index)
-        path.write_bytes(wav)
+        text = job.text
+        if take.is_benchmark:
+            text = job.benchmark_text or job.text  # already on disk; just score it
+        else:
+            wav = await generate_audio_sync(
+                profile_id=job.profile_id,
+                text=job.text,
+                language="en",
+                engine=take.engine,
+                model_size=take.model_size,
+                seed=take.seed,
+                style=job.style,
+                apply_correction=False,  # measure the model as it is
+                reference_mode=take.reference_mode,
+            )
+            path.write_bytes(wav)
         audio, sr = load_audio(str(path), sample_rate=16000)
         db = next(get_db())
         try:
-            result = likeness.score_audio(db, job.profile_id, audio, sr, job.text, job.profile_name)
+            result = likeness.score_audio(db, job.profile_id, audio, sr, text, job.profile_name)
         finally:
             db.close()
         take.score = result["likeness"].get("score")
@@ -234,18 +271,22 @@ def _finalize(job: CompareJob) -> None:
     if job.finalized:
         return
     job.finalized = True
-    done = [t for t in job.takes if t.status == "done" and t.score is not None]
+    done = [t for t in job.takes if t.status == "done" and t.score is not None and not t.is_benchmark]
     if not done:
         return
+    best = max(done, key=lambda t: t.score)
+    # Corrections are measured with one reference amount: the winner's.
     by_engine: dict[str, list[list[dict]]] = {}
     for t in done:
-        by_engine.setdefault(t.engine, []).append(t.differences)
-    best = max(done, key=lambda t: t.score)
-    winner = {"engine": best.engine, "model_size": best.model_size, "label": best.label, "score": best.score}
+        if t.reference_mode == best.reference_mode:
+            by_engine.setdefault(t.engine, []).append(t.differences)
+    winner = {"engine": best.engine, "model_size": best.model_size, "label": best.label,
+              "score": best.score, "reference_mode": best.reference_mode}
     db = next(get_db())
     try:
         data = voice_tuning.record_comparison(
-            db, job.profile_id, by_engine, winner=winner, set_default_if_unset=job.auto
+            db, job.profile_id, by_engine, winner=winner, set_default_if_unset=job.auto,
+            reference_mode=best.reference_mode,
         )
         job.corrections = {
             engine: {**corr, "summary": voice_correction.describe(corr)}
@@ -319,9 +360,15 @@ def apply_winner(job_id: str, index: int) -> dict:
         profile = db.query(DBVoiceProfile).filter_by(id=job.profile_id).first()
         if profile is None:
             raise LookupError("Profile not found")
+        if take.is_benchmark:
+            raise ValueError("The earlier clip is a benchmark; pick one of the new takes")
         validate_profile_engine(profile, take.engine)
         profile.default_engine = take.engine
         db.commit()
-        return {"profile_id": profile.id, "default_engine": take.engine, "model_size": take.model_size}
+        from . import voice_tuning
+
+        voice_tuning.set_reference_mode(db, profile.id, take.reference_mode)
+        return {"profile_id": profile.id, "default_engine": take.engine, "model_size": take.model_size,
+                "reference_mode": take.reference_mode}
     finally:
         db.close()

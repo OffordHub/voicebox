@@ -58,6 +58,7 @@ import type {
   LikenessModelOption,
   LikenessCompareJob,
   VoiceTuning,
+  ReferenceMode,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -532,7 +533,10 @@ class ApiClient {
     return this.request<VoiceTuning>(`/profiles/${profileId}/tuning`);
   }
 
-  async updateVoiceTuning(profileId: string, body: { auto_correct: boolean }): Promise<VoiceTuning> {
+  async updateVoiceTuning(
+    profileId: string,
+    body: { auto_correct?: boolean; reference_mode?: ReferenceMode },
+  ): Promise<VoiceTuning> {
     return this.request<VoiceTuning>(`/profiles/${profileId}/tuning`, {
       method: 'PUT',
       body: JSON.stringify(body),
@@ -545,7 +549,14 @@ class ApiClient {
 
   async startLikenessCompare(
     profileId: string,
-    body: { text?: string; style?: string; models?: string[]; takes_per_model?: number },
+    body: {
+      text?: string;
+      style?: string;
+      models?: string[];
+      takes_per_model?: number;
+      reference_modes?: ReferenceMode[];
+      benchmark_generation_id?: string;
+    },
   ): Promise<LikenessCompareJob> {
     return this.request<LikenessCompareJob>(`/profiles/${profileId}/likeness/compare`, {
       method: 'POST',
@@ -564,7 +575,7 @@ class ApiClient {
   async applyLikenessWinner(
     jobId: string,
     index: number,
-  ): Promise<{ profile_id: string; default_engine: string; model_size: string }> {
+  ): Promise<{ profile_id: string; default_engine: string; model_size: string; reference_mode: string }> {
     return this.request(`/likeness/compare/${jobId}/${index}/apply`, { method: 'POST' });
   }
 

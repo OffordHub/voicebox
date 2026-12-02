@@ -12,10 +12,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
-import type { LikenessCompareJob, LikenessCompareTake } from '@/lib/api/types';
+import type { LikenessCompareJob, LikenessCompareTake, ReferenceMode } from '@/lib/api/types';
 import { cn } from '@/lib/utils/cn';
 
 const DEFAULT_TEXT =
@@ -50,6 +57,10 @@ export function AutoCompareDialog({
   const [text, setText] = useState(DEFAULT_TEXT);
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
+  const [modes, setModes] = useState<Set<ReferenceMode>>(
+    new Set<ReferenceMode>(['all', 'focused']),
+  );
+  const [benchmarkId, setBenchmarkId] = useState<string>('none');
   const [playing, setPlaying] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -59,6 +70,14 @@ export function AutoCompareDialog({
     enabled: open,
   });
   const downloaded = (models ?? []).filter((m) => m.downloaded);
+  const { data: history } = useQuery({
+    queryKey: ['history', 'likeness-benchmarks', profileId],
+    queryFn: () => apiClient.listHistory({ profile_id: profileId, limit: 30 }),
+    enabled: open,
+  });
+  const earlierClips = (history?.items ?? []).filter(
+    (g) => (g.status ?? 'completed') === 'completed' && !!g.audio_path,
+  );
   const chosen = selected ?? new Set(downloaded.map((m) => m.key));
 
   const { data: job } = useQuery<LikenessCompareJob>({
@@ -70,7 +89,13 @@ export function AutoCompareDialog({
 
   const start = useMutation({
     mutationFn: () =>
-      apiClient.startLikenessCompare(profileId, { text, models: [...chosen], takes_per_model: 2 }),
+      apiClient.startLikenessCompare(profileId, {
+        text,
+        models: [...chosen],
+        takes_per_model: 1,
+        reference_modes: [...modes],
+        benchmark_generation_id: benchmarkId === 'none' ? undefined : benchmarkId,
+      }),
     onSuccess: (j) => setJobId(j.id),
     onError: (e) =>
       toast({
@@ -129,6 +154,7 @@ export function AutoCompareDialog({
         ...job.takes.filter((tk) => !job.ranking.includes(tk.index)),
       ]
     : [];
+  const bestIndex = ranked.find((tk) => tk.status === 'done' && !tk.is_benchmark)?.index;
   const doneCount =
     job?.takes.filter((tk) => tk.status === 'done' || tk.status === 'failed').length ?? 0;
 
@@ -193,6 +219,49 @@ export function AutoCompareDialog({
               </div>
               <p className="text-xs text-muted-foreground">{t('autoCompare.modelsHint')}</p>
             </div>
+            <div className="space-y-1.5">
+              <div className="text-sm font-medium">{t('autoCompare.referenceTitle')}</div>
+              <div className="flex flex-wrap gap-2">
+                {(['all', 'extended', 'focused'] as const).map((m) => (
+                  <label
+                    key={m}
+                    htmlFor={`compare-mode-${m}`}
+                    className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                  >
+                    <Checkbox
+                      id={`compare-mode-${m}`}
+                      checked={modes.has(m)}
+                      onCheckedChange={(v) => {
+                        const next = new Set(modes);
+                        if (v) next.add(m);
+                        else next.delete(m);
+                        setModes(next);
+                      }}
+                    />
+                    {t(`voiceTuning.reference.${m}`)}
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{t('autoCompare.referenceHint')}</p>
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-sm font-medium">{t('autoCompare.benchmarkTitle')}</div>
+              <Select value={benchmarkId} onValueChange={setBenchmarkId}>
+                <SelectTrigger data-testid="benchmark-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t('autoCompare.benchmarkNone')}</SelectItem>
+                  {earlierClips.map((g) => (
+                    <SelectItem key={g.id} value={g.id}>
+                      {new Date(g.created_at).toLocaleDateString()} · {g.text.slice(0, 50)}
+                      {g.text.length > 50 ? '…' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">{t('autoCompare.benchmarkHint')}</p>
+            </div>
           </div>
         )}
 
@@ -204,14 +273,15 @@ export function AutoCompareDialog({
                 {t('autoCompare.progress', { done: doneCount, total: job.takes.length })}
               </div>
             )}
-            {ranked.map((take, i) => {
-              const isBest = job.finished && i === 0 && take.status === 'done';
+            {ranked.map((take) => {
+              const isBest = job.finished && take.index === bestIndex;
               return (
                 <div
                   key={take.index}
                   className={cn(
                     'flex items-start gap-3 rounded-lg border p-3',
                     isBest && 'border-emerald-500/60 bg-emerald-500/5',
+                    take.is_benchmark && 'border-dashed border-accent/60 bg-accent/5',
                   )}
                   data-testid="auto-compare-take"
                 >
@@ -232,10 +302,12 @@ export function AutoCompareDialog({
                   <div className="flex-1 min-w-0 space-y-0.5">
                     <div className="text-sm font-medium flex items-center gap-1.5">
                       {isBest && <Trophy className="h-3.5 w-3.5 text-emerald-600" />}
-                      {take.label}
-                      <span className="text-xs text-muted-foreground font-normal">
-                        {t('autoCompare.take', { n: (take.index % 2) + 1 })}
-                      </span>
+                      {take.is_benchmark ? t('autoCompare.benchmarkLabel') : take.label}
+                      {!take.is_benchmark && take.reference_mode && (
+                        <span className="text-[10px] rounded-full border px-1.5 py-0.5 font-normal text-muted-foreground">
+                          {t(`voiceTuning.referenceShort.${take.reference_mode}`)}
+                        </span>
+                      )}
                     </div>
                     {take.status === 'failed' && (
                       <p className="text-xs text-destructive line-clamp-2">{take.error}</p>
@@ -269,16 +341,18 @@ export function AutoCompareDialog({
                           <Play className="h-3.5 w-3.5" />
                         )}
                       </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={isBest ? 'default' : 'outline'}
-                        onClick={() => apply.mutate(take.index)}
-                        disabled={apply.isPending}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                        {t('autoCompare.useThis')}
-                      </Button>
+                      {!take.is_benchmark && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isBest ? 'default' : 'outline'}
+                          onClick={() => apply.mutate(take.index)}
+                          disabled={apply.isPending}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                          {t('autoCompare.useThis')}
+                        </Button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -315,10 +389,12 @@ export function AutoCompareDialog({
               </Button>
               <Button
                 onClick={() => start.mutate()}
-                disabled={start.isPending || chosen.size === 0 || !text.trim()}
+                disabled={start.isPending || chosen.size === 0 || modes.size === 0 || !text.trim()}
               >
                 {start.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                {t('autoCompare.run', { count: chosen.size * 2 })}
+                {t('autoCompare.run', {
+                  count: chosen.size * modes.size + (benchmarkId === 'none' ? 0 : 1),
+                })}
               </Button>
             </>
           ) : (

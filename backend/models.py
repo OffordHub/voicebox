@@ -134,6 +134,12 @@ class LikenessCompareRequest(BaseModel):
     style: Optional[str] = Field(None, pattern=SAMPLE_STYLE_PATTERN)
     models: Optional[list[str]] = Field(None, description="engine:model_size keys; default all downloaded")
     takes_per_model: int = Field(2, ge=1, le=3)
+    reference_modes: Optional[list[str]] = Field(
+        None, description="all | extended | focused; default the Persona's current one"
+    )
+    benchmark_generation_id: Optional[str] = Field(
+        None, description="An earlier clip of this Persona to score alongside the new takes"
+    )
 
 
 class LikenessCompareTake(BaseModel):
@@ -148,6 +154,8 @@ class LikenessCompareTake(BaseModel):
     similarity: Optional[float] = None
     noticeable: list[str] = []
     error: Optional[str] = None
+    reference_mode: str = "all"
+    is_benchmark: bool = False
 
 
 class LikenessCompareJob(BaseModel):
@@ -172,10 +180,12 @@ class VoiceTuningResponse(BaseModel):
     corrections: dict = {}
     running: bool = False
     running_auto: bool = False
+    reference_mode: str = "all"
 
 
 class VoiceTuningUpdate(BaseModel):
-    auto_correct: bool
+    auto_correct: Optional[bool] = None
+    reference_mode: Optional[str] = Field(None, pattern="^(all|extended|focused)$")
 
 
 class VoiceprintMatch(BaseModel):

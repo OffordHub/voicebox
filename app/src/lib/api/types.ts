@@ -299,7 +299,11 @@ export interface LikenessCompareTake {
   similarity: number | null;
   noticeable: string[];
   error: string | null;
+  reference_mode: ReferenceMode | '';
+  is_benchmark: boolean;
 }
+
+export type ReferenceMode = 'all' | 'extended' | 'focused';
 
 export interface LikenessCompareJob {
   id: string;
@@ -327,6 +331,7 @@ export interface VoiceTuning {
   corrections: Record<string, VoiceCorrection & { summary: string }>;
   running: boolean;
   running_auto: boolean;
+  reference_mode: ReferenceMode;
 }
 
 export interface LikenessScore {

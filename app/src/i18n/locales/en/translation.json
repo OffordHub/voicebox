@@ -1414,7 +1414,7 @@
   "autoCompare": {
     "open": "Find the best voice model for this voice",
     "title": "Which voice model sounds most like {{name}}?",
-    "description": "Generates one sentence with each voice model you've downloaded (two takes each) and ranks them by likeness. Nothing is added to your history.",
+    "description": "Generates one sentence with each voice model and reference amount you tick, and ranks them by likeness. Nothing is added to your history.",
     "sentence": "Test sentence",
     "models": "Voice models to compare",
     "modelsHint": "Only downloaded models can be compared. Download more on the Models page.",
@@ -1433,7 +1433,14 @@
     "startFailed": "Couldn't start the comparison",
     "sentenceHint": "You don't need to say anything. Each voice model reads this sentence in {{name}}'s cloned voice, built from the samples already saved.",
     "correctionsTitle": "Corrections saved",
-    "correctionsHint": "From now on, each model's output is nudged by these amounts to sound more like the real voice. You can switch this off in the Persona's Voice tuning panel."
+    "correctionsHint": "From now on, each model's output is nudged by these amounts to sound more like the real voice. You can switch this off in the Persona's Voice tuning panel.",
+    "referenceTitle": "Reference amounts to compare",
+    "referenceHint": "Each voice model is tried with each ticked amount. More samples often sounds more like the person.",
+    "benchmarkTitle": "Compare with an earlier clip (optional)",
+    "benchmarkNone": "No earlier clip",
+    "benchmarkHint": "Pick a clip that sounded right to you. It's scored and playable next to the new takes.",
+    "benchmarkLabel": "Your earlier clip",
+    "appliedReference": "Reference amount set to {{reference}}."
   },
   "voiceTuning": {
     "title": "Voice tuning",
@@ -1443,6 +1450,18 @@
     "defaultIs": "Default is set to {{model}}.",
     "notYet": "Not tuned yet. Run a comparison to find the voice model that sounds most like this person.",
     "autoCorrect": "Automatically correct pitch and speed",
-    "compare": "Compare voice models"
+    "compare": "Compare voice models",
+    "referenceTitle": "How much of the samples to clone from",
+    "referenceHint": "All samples copies the most of the voice (Voicebox's original behavior). Focused uses only the best ~10 seconds.",
+    "reference": {
+      "all": "All samples",
+      "extended": "Extended (~30 s)",
+      "focused": "Focused (best ~10 s)"
+    },
+    "referenceShort": {
+      "all": "all samples",
+      "extended": "~30 s",
+      "focused": "best 10 s"
+    }
   }
 }

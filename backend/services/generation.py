@@ -293,6 +293,7 @@ async def generate_audio_sync(
     crossfade_ms: Optional[int] = None,
     style: Optional[str] = None,
     apply_correction: bool = True,
+    reference_mode: Optional[str] = None,
 ) -> bytes:
     """Run a TTS generation synchronously and return the resulting wav bytes.
 
@@ -328,6 +329,7 @@ async def generate_audio_sync(
             use_cache=True,
             engine=engine,
             style=style,
+            reference_mode=reference_mode,
         )
     finally:
         bg_db.close()
