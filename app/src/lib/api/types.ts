@@ -279,6 +279,39 @@ export interface GenerationSettings {
 
 export type GenerationSettingsUpdate = Partial<GenerationSettings>;
 
+export interface LikenessModelOption {
+  key: string;
+  engine: string;
+  model_size: string;
+  label: string;
+  downloaded: boolean;
+}
+
+export interface LikenessCompareTake {
+  index: number;
+  engine: string;
+  model_size: string;
+  label: string;
+  seed: number;
+  status: 'queued' | 'generating' | 'done' | 'failed' | 'cancelled';
+  score: number | null;
+  verdict: string | null;
+  similarity: number | null;
+  noticeable: string[];
+  error: string | null;
+}
+
+export interface LikenessCompareJob {
+  id: string;
+  profile_id: string;
+  profile_name: string;
+  text: string;
+  style: string | null;
+  finished: boolean;
+  takes: LikenessCompareTake[];
+  ranking: number[];
+}
+
 export interface LikenessScore {
   available: boolean;
   score?: number | null;

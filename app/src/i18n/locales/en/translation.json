@@ -1409,5 +1409,26 @@
     },
     "noSamples": "This Persona has no speech samples to compare with.",
     "tipsTitle": "How to get closer"
+  },
+  "autoCompare": {
+    "open": "Find the best voice model for this voice",
+    "title": "Which voice model sounds most like {{name}}?",
+    "description": "Generates one sentence with each voice model you've downloaded (two takes each) and ranks them by likeness. Nothing is added to your history.",
+    "sentence": "Test sentence",
+    "models": "Voice models to compare",
+    "modelsHint": "Only downloaded models can be compared. Download more on the Models page.",
+    "notDownloaded": "not downloaded",
+    "run_one": "Compare ({{count}} take)",
+    "run_other": "Compare ({{count}} takes)",
+    "progress": "Generating and scoring… {{done}} of {{total}} done",
+    "take": "take {{n}}",
+    "noDifferences": "No big differences from your real recordings",
+    "play": "Play",
+    "useThis": "Use this",
+    "applied": "{{model}} is now {{name}}'s default voice model",
+    "listenHint": "Scores are a guide. Listen to the top few and trust your ears (and your family's).",
+    "done": "Done (delete test clips)",
+    "stop": "Stop and delete test clips",
+    "startFailed": "Couldn't start the comparison"
   }
 }

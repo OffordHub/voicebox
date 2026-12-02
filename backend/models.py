@@ -119,6 +119,46 @@ class LikenessResponse(BaseModel):
     tips: list[str] = []
 
 
+class LikenessModelOption(BaseModel):
+    key: str  # "engine:model_size"
+    engine: str
+    model_size: str
+    label: str
+    downloaded: bool
+
+
+class LikenessCompareRequest(BaseModel):
+    text: Optional[str] = Field(None, max_length=1000)
+    style: Optional[str] = Field(None, pattern=SAMPLE_STYLE_PATTERN)
+    models: Optional[list[str]] = Field(None, description="engine:model_size keys; default all downloaded")
+    takes_per_model: int = Field(2, ge=1, le=3)
+
+
+class LikenessCompareTake(BaseModel):
+    index: int
+    engine: str
+    model_size: str
+    label: str
+    seed: int
+    status: str
+    score: Optional[int] = None
+    verdict: Optional[str] = None
+    similarity: Optional[float] = None
+    noticeable: list[str] = []
+    error: Optional[str] = None
+
+
+class LikenessCompareJob(BaseModel):
+    id: str
+    profile_id: str
+    profile_name: str
+    text: str
+    style: Optional[str] = None
+    finished: bool
+    takes: list[LikenessCompareTake]
+    ranking: list[int] = []
+
+
 class VoiceprintMatch(BaseModel):
     profile_id: str
     name: str

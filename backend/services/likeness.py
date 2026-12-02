@@ -160,15 +160,23 @@ def generation_likeness(db: Session, generation_id: str) -> dict:
         raise ValueError("Generated audio file not found")
 
     audio, sr = _load(Path(path))
-    score = likeness_score(db, gen.profile_id, audio, sr)
-    generated = voice_analysis.analyze(audio, sr, gen.text)
-    real = persona_characteristics(db, gen.profile_id)
-    differences = voice_analysis.compare(real, generated, name) if real else []
+    result = score_audio(db, gen.profile_id, audio, sr, gen.text, name)
     return {
         "generation_id": gen.id,
         "profile_id": gen.profile_id,
         "profile_name": name,
         "engine": gen.engine,
+        **result,
+    }
+
+
+def score_audio(db: Session, profile_id: str, audio: np.ndarray, sr: int, text: str, name: str) -> dict:
+    """Likeness score + characteristics comparison for any clip of *profile_id*."""
+    score = likeness_score(db, profile_id, audio, sr)
+    generated = voice_analysis.analyze(audio, sr, text)
+    real = persona_characteristics(db, profile_id)
+    differences = voice_analysis.compare(real, generated, name) if real else []
+    return {
         "likeness": score,
         "real": real.to_dict() if real else None,
         "generated": generated.to_dict(),

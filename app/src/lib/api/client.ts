@@ -55,6 +55,8 @@ import type {
   SampleConsistencyResponse,
   VoiceprintCheckResponse,
   LikenessResponse,
+  LikenessModelOption,
+  LikenessCompareJob,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -523,6 +525,39 @@ class ApiClient {
       method: 'PUT',
       body: JSON.stringify(patch),
     });
+  }
+
+  async listLikenessModels(): Promise<LikenessModelOption[]> {
+    return this.request<LikenessModelOption[]>('/likeness/models');
+  }
+
+  async startLikenessCompare(
+    profileId: string,
+    body: { text?: string; style?: string; models?: string[]; takes_per_model?: number },
+  ): Promise<LikenessCompareJob> {
+    return this.request<LikenessCompareJob>(`/profiles/${profileId}/likeness/compare`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async getLikenessCompare(jobId: string): Promise<LikenessCompareJob> {
+    return this.request<LikenessCompareJob>(`/likeness/compare/${jobId}`);
+  }
+
+  likenessCompareAudioUrl(jobId: string, index: number): string {
+    return `${this.getBaseUrl()}/likeness/compare/${jobId}/${index}/audio`;
+  }
+
+  async applyLikenessWinner(
+    jobId: string,
+    index: number,
+  ): Promise<{ profile_id: string; default_engine: string; model_size: string }> {
+    return this.request(`/likeness/compare/${jobId}/${index}/apply`, { method: 'POST' });
+  }
+
+  async deleteLikenessCompare(jobId: string): Promise<{ deleted: string }> {
+    return this.request(`/likeness/compare/${jobId}`, { method: 'DELETE' });
   }
 
   async getLikeness(generationId: string): Promise<LikenessResponse> {

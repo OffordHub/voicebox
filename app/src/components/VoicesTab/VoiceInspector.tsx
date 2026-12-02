@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Edit2, Mic, X } from 'lucide-react';
+import { Edit2, Mic, Trophy, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
+import { AutoCompareDialog } from '@/components/History/AutoCompareDialog';
 import { SampleList } from '@/components/VoiceProfiles/SampleList';
 import { apiClient } from '@/lib/api/client';
 import type { EffectConfig } from '@/lib/api/types';
@@ -60,6 +61,7 @@ interface VoiceInspectorProps {
 export function VoiceInspector({ profileId }: VoiceInspectorProps) {
   const { t } = useTranslation();
   const { data: profile } = useProfile(profileId);
+  const [compareOpen, setCompareOpen] = useState(false);
   const audioUrl = usePlayerStore((state) => state.audioUrl);
   const isPlayerVisible = !!audioUrl;
   const updateProfile = useUpdateProfile();
@@ -346,6 +348,27 @@ export function VoiceInspector({ profileId }: VoiceInspectorProps) {
                 </Button>
               )}
             </div>
+
+            {/* Likeness Lab */}
+            {profile && (profile.voice_type ?? 'cloned') === 'cloned' && (
+              <div className="px-5 pb-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => setCompareOpen(true)}
+                >
+                  <Trophy className="h-4 w-4 mr-2" />
+                  {t('autoCompare.open')}
+                </Button>
+                <AutoCompareDialog
+                  profileId={profileId}
+                  profileName={profile.name}
+                  open={compareOpen}
+                  onOpenChange={setCompareOpen}
+                />
+              </div>
+            )}
 
             {/* Samples */}
             <div className="px-5 pb-5">
