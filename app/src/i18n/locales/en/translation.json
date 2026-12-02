@@ -1376,5 +1376,34 @@
       "whisper": "Whisper",
       "singing": "Singing"
     }
+  },
+  "likeness": {
+    "menu": "How much like {{name}}?",
+    "title": "How much like {{name}}?",
+    "titleGeneric": "Likeness",
+    "description": "Compares this clip with the Persona's real recordings: an overall voiceprint score, then trait by trait.",
+    "loading": "Analyzing the clip and the real recordings…",
+    "scoreExplain_one": "100% means as close as your own recordings are to each other. Based on {{count}} sample. Add more for a steadier score.",
+    "scoreExplain_other": "100% means as close as your own recordings are to each other. Based on {{count}} samples.",
+    "scoreUnavailable": "The likeness score needs the voiceprint model, which downloads automatically the first time it's online. The trait comparison below still works.",
+    "verdict": {
+      "very_close": "Very close to {{name}}",
+      "close": "Close to {{name}}",
+      "somewhat_like": "Somewhat like {{name}}",
+      "not_much_like": "Not much like {{name}}"
+    },
+    "trait": "Trait",
+    "clone": "Clone",
+    "traits": {
+      "pitch_hz": "Pitch",
+      "pitch_variation_st": "Pitch variation",
+      "speaking_rate_wps": "Speaking speed",
+      "brightness_hz": "Brightness",
+      "breathiness": "Breathiness",
+      "loudness_variation_db": "Loudness variation",
+      "pause_ratio": "Pauses"
+    },
+    "noSamples": "This Persona has no speech samples to compare with.",
+    "tipsTitle": "How to get closer"
   }
 }

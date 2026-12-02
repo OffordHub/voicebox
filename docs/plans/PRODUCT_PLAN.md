@@ -354,3 +354,32 @@ with the Voice Color Mixer, and the self-check.
 - Later: Scenes' emotion palette sets the style per line; Detailed Persona tags its
   emotional-range recordings automatically.
 
+## 19. Likeness Lab (voice likeness first)
+
+Priority raised 2026-12-02: family feedback that the clone "doesn't sound exactly like me".
+
+Phase 1 ✅
+- **Likeness score** per generated clip (voiceprint): similarity to the Persona's
+  closest real sample, scaled so 100% = as close as the person's own recordings are to
+  each other.
+- **Characteristics report** (`backend/utils/voice_analysis.py`): pitch, pitch
+  variation, speaking speed, brightness, breathiness, loudness variation and pauses,
+  real samples vs. clip, in plain language, with tips (mic quality, unscripted samples,
+  try another engine).
+- `GET /history/{id}/likeness`, and "How much like <name>?" in each history item's menu.
+
+Next phases
+- **Auto-compare:** one click generates a test line across engines, samples and seeds,
+  scores each, and plays the top three; the winner becomes the Persona's default
+  engine and settings.
+- **Automatic correction:** small pitch, speed and tone differences corrected after
+  generation (first piece of the Voice Color Mixer, calibrated to the real voice).
+- **Family A/B test:** blind comparison of two clips (optionally including a real
+  recording as a control).
+- **Fine-tuning:** with 30-60+ min of clean speech (video importer), train a model on
+  the person's voice.
+
+Future topic: **accents.** Cloning keeps the speaker's own accent. Changing it works for
+designed voices (Qwen instruct); cloned voices are harder. Cross-language speech tends to
+carry the English accent.
+

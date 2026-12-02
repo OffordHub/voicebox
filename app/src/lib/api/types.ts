@@ -279,6 +279,39 @@ export interface GenerationSettings {
 
 export type GenerationSettingsUpdate = Partial<GenerationSettings>;
 
+export interface LikenessScore {
+  available: boolean;
+  score?: number | null;
+  verdict?: 'very close' | 'close' | 'somewhat like' | 'not much like' | null;
+  similarity?: number | null;
+  self_similarity?: number | null;
+  sample_count?: number | null;
+}
+
+export interface VoiceDifference {
+  key: string;
+  label: string;
+  real: number;
+  generated: number;
+  delta: number;
+  unit: string;
+  noticeable: boolean;
+  direction: string;
+  summary: string;
+}
+
+export interface LikenessResponse {
+  generation_id: string;
+  profile_id: string;
+  profile_name: string;
+  engine?: string | null;
+  likeness: LikenessScore;
+  real: Record<string, number | null> | null;
+  generated: Record<string, number | null>;
+  differences: VoiceDifference[];
+  tips: string[];
+}
+
 export interface VoiceprintMatch {
   profile_id: string;
   name: string;

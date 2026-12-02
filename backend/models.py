@@ -84,6 +84,41 @@ class ProfileSampleResponse(BaseModel):
         from_attributes = True
 
 
+class LikenessScore(BaseModel):
+    available: bool
+    score: Optional[int] = None          # 0-100; 100 = as close as your own recordings
+    verdict: Optional[str] = None        # very close | close | somewhat like | not much like
+    similarity: Optional[float] = None
+    self_similarity: Optional[float] = None
+    sample_count: Optional[int] = None
+
+
+class VoiceDifference(BaseModel):
+    key: str
+    label: str
+    real: float
+    generated: float
+    delta: float
+    unit: str
+    noticeable: bool
+    direction: str
+    summary: str
+
+
+class LikenessResponse(BaseModel):
+    """How much a generated clip sounds like its Persona."""
+
+    generation_id: str
+    profile_id: str
+    profile_name: str
+    engine: Optional[str] = None
+    likeness: LikenessScore
+    real: Optional[dict] = None
+    generated: dict
+    differences: list[VoiceDifference] = []
+    tips: list[str] = []
+
+
 class VoiceprintMatch(BaseModel):
     profile_id: str
     name: str

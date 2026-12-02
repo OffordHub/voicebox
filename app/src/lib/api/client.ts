@@ -54,6 +54,7 @@ import type {
   SamplePrepareResponse,
   SampleConsistencyResponse,
   VoiceprintCheckResponse,
+  LikenessResponse,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -522,6 +523,10 @@ class ApiClient {
       method: 'PUT',
       body: JSON.stringify(patch),
     });
+  }
+
+  async getLikeness(generationId: string): Promise<LikenessResponse> {
+    return this.request<LikenessResponse>(`/history/${generationId}/likeness`);
   }
 
   async checkVoiceprint(file: File, profileId?: string): Promise<VoiceprintCheckResponse> {
