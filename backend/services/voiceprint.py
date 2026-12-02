@@ -272,10 +272,18 @@ def check_against_profiles(
 
     results.sort(key=lambda r: r["similarity"], reverse=True)
     others = [r for r in results if r["profile_id"] != profile_id]
+    # Suggest another Persona when it fits clearly better than the target, even
+    # if the target only rates the clip "different" (a parent's recording added
+    # to a child's Persona) and even if the other Persona's own rating is
+    # "different" too (a new microphone or room). With no target (creating a
+    # Persona), only a real match is worth suggesting.
     suggestion = None
-    if others and others[0]["verdict"] == "match":
+    if others:
         best = others[0]
-        if target is None or target["similarity"] is None or \
+        if target is None or target["similarity"] is None:
+            if best["verdict"] == "match":
+                suggestion = best
+        elif best["verdict"] != "mismatch" and \
                 best["similarity"] >= target["similarity"] + OTHER_PROFILE_MARGIN:
             suggestion = best
     return {"available": True, "profile": target, "suggestion": suggestion, "matches": results}

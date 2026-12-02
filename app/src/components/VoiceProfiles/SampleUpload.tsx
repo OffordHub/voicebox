@@ -67,6 +67,8 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   const [mismatch, setMismatch] = useState<{
     data: SampleFormValues;
     suggestion: VoiceprintMatch | null;
+    target: VoiceprintMatch | null;
+    matches: VoiceprintMatch[];
   } | null>(null);
   const setProfileFormDraft = useUIStore((state) => state.setProfileFormDraft);
   const setProfileDialogOpen = useUIStore((state) => state.setProfileDialogOpen);
@@ -200,16 +202,20 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   }
 
   async function onSubmit(data: SampleFormValues) {
-    // Does this sound like the Persona? If clearly not, ask before saving.
+    // Does this sound like the Persona? Unless it clearly does, and no other
+    // Persona fits better, ask where it belongs before saving.
     const check = await apiClient.checkVoiceprint(data.file, profileId).catch(() => null);
-    if (check?.available && check.profile?.verdict === 'mismatch') {
-      setMismatch({ data, suggestion: check.suggestion });
+    const verdict = check?.available ? check.profile?.verdict : undefined;
+    if (check?.available && (verdict === 'mismatch' || verdict === 'different' || check.suggestion)) {
+      setMismatch({
+        data,
+        suggestion: check.suggestion,
+        target: check.profile,
+        matches: check.matches,
+      });
       return;
     }
-    await saveSample(profileId, data, {
-      confirmed: false,
-      different: check?.available === true && check.profile?.verdict === 'different',
-    });
+    await saveSample(profileId, data, { confirmed: false });
   }
 
   async function saveSample(
@@ -457,6 +463,8 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
         open={!!mismatch}
         profileName={profile?.name ?? ''}
         suggestion={mismatch?.suggestion ?? null}
+        target={mismatch?.target ?? null}
+        matches={mismatch?.matches ?? []}
         busy={addSample.isPending}
         onAddToSuggestion={() => {
           if (mismatch?.suggestion) {

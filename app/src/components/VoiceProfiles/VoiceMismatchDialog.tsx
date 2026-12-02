@@ -20,6 +20,8 @@ export function VoiceMismatchDialog({
   open,
   profileName,
   suggestion,
+  target,
+  matches,
   busy,
   onAddToSuggestion,
   onCreateNew,
@@ -29,6 +31,10 @@ export function VoiceMismatchDialog({
   open: boolean;
   profileName: string;
   suggestion: VoiceprintMatch | null;
+  /** The check result for the Persona the sample is being added to. */
+  target?: VoiceprintMatch | null;
+  /** Every Persona's score, best first; shown so the user can see how close each was. */
+  matches?: VoiceprintMatch[];
   busy?: boolean;
   onAddToSuggestion: () => void;
   onCreateNew: () => void;
@@ -41,13 +47,29 @@ export function VoiceMismatchDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
       <DialogContent className="sm:max-w-md" data-testid="voice-mismatch-dialog">
         <DialogHeader>
-          <DialogTitle>{t('voiceCheck.mismatchTitle', { name: profileName })}</DialogTitle>
+          <DialogTitle>
+            {target?.verdict === 'mismatch'
+              ? t('voiceCheck.mismatchTitle', { name: profileName })
+              : suggestion
+                ? t('voiceCheck.betterMatchTitle', { name: profileName, other: suggestion.name })
+                : t('voiceCheck.differentTitle', { name: profileName })}
+          </DialogTitle>
           <DialogDescription>
             {suggestion
               ? t('voiceCheck.soundsLike', { name: suggestion.name })
               : t('voiceCheck.noOtherMatch')}
           </DialogDescription>
         </DialogHeader>
+
+        {matches && matches.length > 0 && (
+          <p className="text-xs text-muted-foreground" data-testid="voice-match-scores">
+            {t('voiceCheck.scores')}{' '}
+            {matches
+              .filter((m) => m.similarity != null)
+              .map((m) => `${m.name} ${Math.round((m.similarity ?? 0) * 100)}%`)
+              .join(' · ')}
+          </p>
+        )}
 
         <div className="space-y-2">
           {suggestion && (
@@ -72,7 +94,9 @@ export function VoiceMismatchDialog({
             disabled={busy}
           >
             <UserRoundCheck className="h-4 w-4 mr-2" />
-            {t('voiceCheck.confirm', { name: profileName })}
+            {target?.verdict === 'mismatch' || suggestion
+              ? t('voiceCheck.confirm', { name: profileName })
+              : t('voiceCheck.confirmDifferent', { name: profileName })}
           </Button>
           <p className="text-xs text-muted-foreground px-1">{t('voiceCheck.confirmHint')}</p>
         </div>

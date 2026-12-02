@@ -1345,6 +1345,10 @@
   },
   "voiceCheck": {
     "mismatchTitle": "This doesn't sound like {{name}}",
+    "betterMatchTitle": "This sounds more like {{other}} than {{name}}",
+    "differentTitle": "This sounds a little different from {{name}}'s other samples",
+    "confirmDifferent": "It's {{name}}, add it (a different mood or voice adds range)",
+    "scores": "How closely it matches:",
     "soundsLike": "It sounds most like {{name}}. Where should this sample go?",
     "noOtherMatch": "It doesn't match any of your other Personas either. Where should this sample go?",
     "addToOther": "Add it to {{name}} instead",

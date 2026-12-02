@@ -227,3 +227,22 @@ def test_confirmed_variants_do_not_let_strangers_in(db):
     assert voiceprint.check_against_profiles(db, _vec(142), p.id)["profile"]["verdict"] == "match"
     assert voiceprint.check_against_profiles(db, _vec(282), p.id)["profile"]["verdict"] == "match"
     assert voiceprint.check_against_profiles(db, _vec(450), p.id)["profile"]["verdict"] == "mismatch"
+
+
+def test_better_match_suggested_even_when_target_only_says_different(db, monkeypatch):
+    """A parent's clip added to a child's Persona: the child's check may only say
+    "different", but the parent's Persona fits clearly better and must be offered."""
+    sophia = _profile(db, "Sophia", pitch=300, n=4)
+    ryan = _profile(db, "Ryan", pitch=120, n=4)
+    # Force the bands so the child's rating lands in "different".
+    monkeypatch.setattr(voiceprint, "thresholds_for", lambda vectors: voiceprint.Thresholds(0.99, 0.2, "high"))
+    r = voiceprint.check_against_profiles(db, _vec(124), sophia.id)
+    assert r["profile"]["verdict"] == "different"
+    assert r["suggestion"]["profile_id"] == ryan.id
+
+
+def test_no_suggestion_when_target_fits_best(db):
+    sophia = _profile(db, "Sophia", pitch=300, n=4)
+    _profile(db, "Ryan", pitch=120, n=4)
+    r = voiceprint.check_against_profiles(db, _vec(298), sophia.id)
+    assert r["suggestion"] is None
