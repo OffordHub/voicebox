@@ -246,3 +246,16 @@ def test_no_suggestion_when_target_fits_best(db):
     _profile(db, "Ryan", pitch=120, n=4)
     r = voiceprint.check_against_profiles(db, _vec(298), sophia.id)
     assert r["suggestion"] is None
+
+
+def test_real_family_calibration():
+    """Measured on a real family: father vs. his own Persona 0.94, vs. his daughter's 0.66."""
+    single = voiceprint.Thresholds(
+        voiceprint.MATCH_SIMILARITY - voiceprint.SINGLE_SAMPLE_SLACK,
+        voiceprint.MISMATCH_SIMILARITY - voiceprint.SINGLE_SAMPLE_SLACK,
+        "low",
+    )
+    assert voiceprint.verdict(0.94, single) == "match"
+    assert voiceprint.verdict(0.66, single) == "mismatch"
+    # However varied a Persona's own samples are, a family member's 0.66 is never a match.
+    assert voiceprint.MIN_MISMATCH_SIMILARITY <= 0.66 < voiceprint.MATCH_SIMILARITY

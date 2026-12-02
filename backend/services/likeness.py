@@ -31,8 +31,9 @@ from . import voiceprint
 logger = logging.getLogger(__name__)
 
 # Similarity typical of two *different* people with this encoder; scores at or
-# below it read as 0% likeness.
-DIFFERENT_SPEAKER_SIMILARITY = 0.55
+# below it read as 0% likeness. Real family measurement: a father vs. his
+# daughter's Persona scored 0.66, which reads as about 20% here.
+DIFFERENT_SPEAKER_SIMILARITY = 0.60
 # Used when a Persona has a single sample (no self-consistency to measure).
 DEFAULT_SELF_SIMILARITY = 0.86
 

@@ -43,13 +43,17 @@ ENCODER_REPO = "ResembleAI/chatterbox"
 ENCODER_FILE = "ve.safetensors"
 
 # Cosine similarity bands for this encoder (Resemblyzer-style LSTM). Same-speaker
-# clips usually land around 0.80-0.95, different speakers 0.45-0.75. These are
-# starting points to tune against real recordings; a Persona's own spread can
-# widen them (see thresholds_for).
+# clips usually land around 0.80-0.95, different speakers 0.45-0.75. A Persona's
+# own spread can widen them (see thresholds_for).
+#
+# Calibrated 2026-12-02 on a real family (Chatterbox voice encoder, Mac): a
+# father's new recording scored 0.94 against his own Persona and 0.66 against
+# his daughter's. Family members are closer than strangers, so the mismatch
+# line sits above that 0.66 even for a single-sample Persona (0.74 - 0.04).
 MATCH_SIMILARITY = 0.80
-MISMATCH_SIMILARITY = 0.68
-MIN_MISMATCH_SIMILARITY = 0.50   # never accept below this without asking
-SINGLE_SAMPLE_SLACK = 0.06       # gentler with only one sample to compare against
+MISMATCH_SIMILARITY = 0.74
+MIN_MISMATCH_SIMILARITY = 0.60   # never accept below this without asking, however varied the voice
+SINGLE_SAMPLE_SLACK = 0.04       # gentler with only one sample to compare against
 # Another Persona must beat the target by this much before we suggest it instead.
 OTHER_PROFILE_MARGIN = 0.05
 
