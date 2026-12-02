@@ -117,12 +117,26 @@ def record_comparison(
 
 
 def correction_for(profile_id: str, engine: str) -> dict | None:
-    """The active correction for this Persona + engine, or None."""
+    """The pitch/timing adjustment for this Persona + engine, or None: the
+    measured correction (when switched on and measured with the current
+    reference amount) plus, for a character voice, its own offset."""
     db = next(get_db())
     try:
         data = get(db, profile_id)
     finally:
         db.close()
+    measured = _measured_correction(data, engine)
+    variant = data.get("variant")
+    if not variant:
+        return measured
+    combined = {
+        "pitch_semitones": (measured or {}).get("pitch_semitones", 0.0) + float(variant.get("pitch_semitones", 0.0)),
+        "stretch": (measured or {}).get("stretch", 1.0) * float(variant.get("stretch", 1.0)),
+    }
+    return None if voice_correction.is_noop(combined) else combined
+
+
+def _measured_correction(data: dict, engine: str) -> dict | None:
     if not data.get("auto_correct", True):
         return None
     corr = data.get("corrections", {}).get(engine)
@@ -135,6 +149,82 @@ def correction_for(profile_id: str, engine: str) -> dict | None:
     if measured != data.get("reference_mode"):
         return None
     return corr
+
+
+def create_variant(
+    db: Session,
+    parent_id: str,
+    name: str,
+    pitch_semitones: float = 0.0,
+    speed: float = 1.0,
+    description: str | None = None,
+) -> DBVoiceProfile:
+    """A character voice built from another Persona: same samples, plus a
+    pitch and speed offset applied to everything it says."""
+    import shutil
+    import uuid
+
+    from .. import config
+    from ..database import ProfileSample as DBProfileSample
+
+    parent = db.query(DBVoiceProfile).filter_by(id=parent_id).first()
+    if parent is None:
+        raise LookupError("Profile not found")
+    if (parent.voice_type or "cloned") != "cloned":
+        raise ValueError("Character voices can be made from cloned voices (made from recordings)")
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Give the character a name")
+    if db.query(DBVoiceProfile).filter_by(name=name).first():
+        raise ValueError(f"A voice named '{name}' already exists")
+    pitch = max(-voice_correction.MAX_VARIANT_PITCH, min(voice_correction.MAX_VARIANT_PITCH, float(pitch_semitones)))
+    speed = max(voice_correction.MIN_VARIANT_SPEED, min(voice_correction.MAX_VARIANT_SPEED, float(speed)))
+
+    child = DBVoiceProfile(
+        id=str(uuid.uuid4()),
+        name=name,
+        description=description or f"Character voice based on {parent.name}",
+        language=parent.language,
+        voice_type="cloned",
+        default_engine=parent.default_engine,
+        effects_chain=parent.effects_chain,
+    )
+    parent_tuning = read(parent)
+    child.voice_tuning = json.dumps({
+        **parent_tuning,
+        "auto_tuned": parent_tuning.get("auto_tuned"),
+        "variant": {
+            "parent_id": parent.id,
+            "parent_name": parent.name,
+            "pitch_semitones": round(pitch, 2),
+            "stretch": round(speed, 3),
+        },
+    })
+    db.add(child)
+    db.flush()
+
+    dest_dir = config.get_profiles_dir() / child.id
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for sample in db.query(DBProfileSample).filter_by(profile_id=parent.id).all():
+        src = config.resolve_storage_path(sample.audio_path)
+        if src is None or not src.exists():
+            continue
+        new_id = str(uuid.uuid4())
+        dest = dest_dir / f"{new_id}.wav"
+        shutil.copyfile(src, dest)
+        db.add(DBProfileSample(
+            id=new_id,
+            profile_id=child.id,
+            audio_path=config.to_storage_path(dest),
+            reference_text=sample.reference_text,
+            style=getattr(sample, "style", None),
+            voiceprint=sample.voiceprint,
+            voiceprint_model=sample.voiceprint_model,
+            confirmed_by_user=sample.confirmed_by_user,
+        ))
+    db.commit()
+    db.refresh(child)
+    return child
 
 
 def apply_for_profile(profile_id: str, engine: str, audio: np.ndarray, sample_rate: int) -> np.ndarray:

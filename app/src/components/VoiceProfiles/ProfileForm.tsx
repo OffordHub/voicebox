@@ -59,6 +59,7 @@ import { useServerStore } from '@/stores/serverStore';
 import { type ProfileFormDraft, useUIStore } from '@/stores/uiStore';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
+import { KeepNaturalToggle } from './KeepNaturalToggle';
 import { SamplePrepNotice } from './SamplePrepNotice';
 import { SampleStylePicker } from './SampleStylePicker';
 import { VoiceMatchNotice } from './VoiceMatchNotice';
@@ -425,14 +426,14 @@ export function ProfileForm() {
     }
   }, [presetVoices, selectedPresetVoiceId]);
   // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
-  async function acceptSampleFile(file: File) {
+  async function acceptSampleFile(file: File, natural: boolean = samplePrep.keepNatural) {
     setExistingMatch(null);
     const prepared = await samplePrep.prepare(file, form.getValues('language'), (text) => {
       // Transcript arrived after the Whisper model finished downloading.
       if (!form.getValues('referenceText')?.trim()) {
         form.setValue('referenceText', text, { shouldValidate: true });
       }
-    });
+    }, natural);
     const finalFile = prepared ? prepared.file : file;
     form.setValue('sampleFile', finalFile, { shouldValidate: true });
     if (prepared?.transcript) {
@@ -1239,6 +1240,15 @@ export function ProfileForm() {
                             busy={addSample.isPending}
                             onAddToExisting={() => void addSampleToExistingMatch()}
                             onDismiss={() => setExistingMatch(null)}
+                          />
+
+                          <KeepNaturalToggle
+                            id="keep-natural-create"
+                            checked={samplePrep.keepNatural}
+                            onChange={(v) => {
+                              samplePrep.setKeepNatural(v);
+                              if (samplePrep.original) void acceptSampleFile(samplePrep.original, v);
+                            }}
                           />
 
                           <SamplePrepNotice

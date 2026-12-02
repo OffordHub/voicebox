@@ -28,6 +28,10 @@ export function useSamplePreparation() {
   const [isPreparing, setIsPreparing] = useState(false);
   const [result, setResult] = useState<SamplePrepareResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Keep natural pauses and up to ~29 s (on by default), or trim tighter.
+  const [keepNatural, setKeepNatural] = useState(true);
+  // The recording as captured, so it can be prepared again with the other setting.
+  const [original, setOriginal] = useState<File | null>(null);
   // Bumped on every prepare/reset so a stale background retry stops itself.
   const runRef = useRef(0);
 
@@ -77,12 +81,14 @@ export function useSamplePreparation() {
       file: File,
       language?: string,
       onLateTranscript?: (text: string) => void,
+      natural: boolean = keepNatural,
     ): Promise<{ file: File; transcript: string | null; result: SamplePrepareResponse } | null> => {
       const run = ++runRef.current;
       setIsPreparing(true);
       setError(null);
+      setOriginal(file);
       try {
-        const res = await apiClient.prepareSample(file, language);
+        const res = await apiClient.prepareSample(file, language, natural);
         setResult(res);
         const prepared = base64ToFile(res.audio_base64, res.mime_type, res.kept_seconds);
         if (res.transcript_status === 'downloading' && onLateTranscript) {
@@ -102,14 +108,15 @@ export function useSamplePreparation() {
         setIsPreparing(false);
       }
     },
-    [pollTranscript],
+    [pollTranscript, keepNatural],
   );
 
   const reset = useCallback(() => {
     runRef.current += 1;
+    setOriginal(null);
     setResult(null);
     setError(null);
   }, []);
 
-  return { prepare, isPreparing, result, error, reset };
+  return { prepare, isPreparing, result, error, reset, keepNatural, setKeepNatural, original };
 }

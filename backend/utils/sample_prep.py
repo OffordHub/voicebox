@@ -31,6 +31,7 @@ TAIL_PAD_S = 0.5            # trailing silence stops the model running on from t
 DEFAULT_MIN_S = 8.0
 DEFAULT_MAX_S = 20.0
 DEFAULT_TARGET_S = 15.0
+NATURAL_MAX_S = 29.0        # profiles accept samples up to 30 s
 
 
 @dataclass
@@ -174,7 +175,15 @@ def prepare_reference_sample(
     min_seconds: float = DEFAULT_MIN_S,
     max_seconds: float = DEFAULT_MAX_S,
     target_seconds: float = DEFAULT_TARGET_S,
+    keep_natural: bool = False,
 ) -> PreparedSample:
+    """*keep_natural*: keep as much of the recording as fits (up to ~29 s,
+    still cut at pauses and without half-words at the edges) and leave the
+    speaker's pauses alone, instead of the tighter 8-20 s with long pauses
+    shortened. A real user's clone sounded more like him from untrimmed
+    recordings."""
+    if keep_natural:
+        max_seconds = target_seconds = NATURAL_MAX_S
     audio = np.asarray(audio, dtype=np.float32)
     original = len(audio) / sr if sr else 0.0
     notes: list[str] = []
@@ -266,10 +275,11 @@ def prepare_reference_sample(
     clip_speech = np.where(_speech_mask(clip_db))[0]
     if len(clip_speech):
         clip = clip[clip_speech[0] * n:(clip_speech[-1] + 1) * n]
-    before = len(clip)
-    clip = _shorten_inner_pauses(clip, sr)
-    if len(clip) < before - sr * 0.2:
-        notes.append("Long pauses were shortened.")
+    if not keep_natural:
+        before = len(clip)
+        clip = _shorten_inner_pauses(clip, sr)
+        if len(clip) < before - sr * 0.2:
+            notes.append("Long pauses were shortened.")
 
     out = np.concatenate([
         np.zeros(int(sr * LEAD_PAD_S), dtype=np.float32),

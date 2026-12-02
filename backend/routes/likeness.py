@@ -126,6 +126,7 @@ def _tuning_response(profile_id: str, data: dict) -> "models.VoiceTuningResponse
         running=bool(job and not job.to_dict()["finished"]),
         running_auto=bool(job and job.auto and not job.to_dict()["finished"]),
         reference_mode=data.get("reference_mode") or "all",
+        variant=data.get("variant"),
     )
 
 
@@ -160,3 +161,22 @@ async def update_voice_tuning(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return _tuning_response(profile_id, result)
+
+
+@router.post("/profiles/{profile_id}/variants", response_model=models.VoiceProfileResponse)
+async def create_character_voice(
+    profile_id: str, data: models.VoiceVariantCreate, db: Session = Depends(get_db)
+):
+    """Create a character voice from this Persona: same samples, plus a pitch
+    and speed offset applied to everything it says."""
+    from ..services import profiles, voice_tuning
+
+    try:
+        child = voice_tuning.create_variant(
+            db, profile_id, data.name, data.pitch_semitones, data.speed, data.description
+        )
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return await profiles.get_profile(child.id, db)

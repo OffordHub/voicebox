@@ -332,6 +332,7 @@ export interface VoiceTuning {
   running: boolean;
   running_auto: boolean;
   reference_mode: ReferenceMode;
+  variant?: { parent_id: string; parent_name: string; pitch_semitones: number; stretch: number } | null;
 }
 
 export interface LikenessScore {

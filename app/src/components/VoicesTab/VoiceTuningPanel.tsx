@@ -65,6 +65,32 @@ export function VoiceTuningPanel({
         {t('voiceTuning.title')}
       </div>
 
+      {tuning?.variant && (
+        <p
+          className="text-xs rounded-md bg-accent/10 px-2 py-1.5"
+          data-testid="voice-tuning-variant"
+        >
+          {t('voiceTuning.variant', {
+            parent: tuning.variant.parent_name,
+            pitch:
+              tuning.variant.pitch_semitones === 0
+                ? t('character.pitchNormal')
+                : t('character.semitones', {
+                    n:
+                      tuning.variant.pitch_semitones > 0
+                        ? `+${tuning.variant.pitch_semitones}`
+                        : tuning.variant.pitch_semitones,
+                  }),
+            speed:
+              Math.abs(tuning.variant.stretch - 1) < 0.005
+                ? t('character.speedNormal')
+                : t(tuning.variant.stretch > 1 ? 'character.faster' : 'character.slower', {
+                    pct: Math.round(Math.abs(tuning.variant.stretch - 1) * 100),
+                  }),
+          })}
+        </p>
+      )}
+
       {tuning?.running_auto && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />

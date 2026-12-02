@@ -315,3 +315,19 @@ def test_no_speech_is_capped_too():
     r = prepare_reference_sample((0.0005 * RNG.standard_normal(SR * 45)).astype(np.float32), SR)
     assert r.kept_seconds <= 20.0
     assert any("No clear speech" in n for n in r.notes)
+
+
+def test_keep_natural_keeps_more_audio_and_pauses():
+    audio = np.concatenate([_pause(0.5), _phrase(4), _pause(2.0), _phrase(6), _pause(0.5),
+                            _phrase(8), _pause(0.6), _phrase(5), _pause(0.5)])
+    tight = prepare_reference_sample(audio, SR)
+    natural = prepare_reference_sample(audio, SR, keep_natural=True)
+    assert natural.kept_seconds > tight.kept_seconds
+    assert natural.kept_seconds <= 29.0 + LEAD_PAD_S + TAIL_PAD_S
+    assert not any("pauses were shortened" in n for n in natural.notes)
+
+
+def test_keep_natural_still_fits_profile_limit():
+    r = prepare_reference_sample(_long_take(), SR, keep_natural=True)
+    assert r.kept_seconds <= 29.0 + LEAD_PAD_S + TAIL_PAD_S
+    assert r.start_seconds > 1.0  # mid-word opening still dropped

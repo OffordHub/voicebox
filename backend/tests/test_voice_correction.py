@@ -112,3 +112,56 @@ def test_corrections_only_apply_to_the_reference_amount_they_were_measured_with(
     assert voice_tuning.correction_for(persona.id, "qwen") is None
     voice_tuning.set_reference_mode(db, persona.id, "focused")
     assert voice_tuning.correction_for(persona.id, "qwen") is not None
+
+
+# ── character voices (variants) ─────────────────────────────────────────────
+
+
+def test_character_voice_copies_samples_and_keeps_its_offset(db, persona, monkeypatch):  # noqa: F811
+    from backend.database import ProfileSample, VoiceProfile
+
+    def fake_get_db():
+        yield db
+
+    monkeypatch.setattr(voice_tuning, "get_db", fake_get_db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    child = voice_tuning.create_variant(db, persona.id, "Grumpy Giant", pitch_semitones=-4, speed=0.85)
+    parent_samples = db.query(ProfileSample).filter_by(profile_id=persona.id).count()
+    child_samples = db.query(ProfileSample).filter_by(profile_id=child.id).all()
+    assert len(child_samples) == parent_samples
+    assert all(s.audio_path != "" and "Grumpy" not in s.audio_path for s in child_samples)
+    assert db.query(VoiceProfile).filter_by(name="Grumpy Giant").one().description.startswith("Character voice")
+
+    # The offset applies to every engine, even with automatic correction off.
+    voice_tuning.set_auto_correct(db, child.id, False)
+    corr = voice_tuning.correction_for(child.id, "chatterbox")
+    assert corr == {"pitch_semitones": -4.0, "stretch": 0.85}
+    tone = voice(200, seconds=2)
+    out = voice_tuning.apply_for_profile(child.id, "chatterbox", tone, SR)
+    assert len(out) > len(tone) * 1.1  # slower
+
+
+def test_character_voice_adds_to_measured_correction(db, persona, monkeypatch):  # noqa: F811
+    def fake_get_db():
+        yield db
+
+    monkeypatch.setattr(voice_tuning, "get_db", fake_get_db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    voice_tuning.record_comparison(db, persona.id, {"qwen": [diffs(-2.0, 0.0)]})  # qwen +2 st fix
+    child = voice_tuning.create_variant(db, persona.id, "Elf", pitch_semitones=5)
+    corr = voice_tuning.correction_for(child.id, "qwen")
+    assert corr["pitch_semitones"] == pytest.approx(7.0)
+
+
+def test_character_voice_validation(db, persona):  # noqa: F811
+    with pytest.raises(ValueError, match="name"):
+        voice_tuning.create_variant(db, persona.id, "  ")
+    voice_tuning.create_variant(db, persona.id, "Pirate")
+    with pytest.raises(ValueError, match="already exists"):
+        voice_tuning.create_variant(db, persona.id, "Pirate")
+    with pytest.raises(LookupError):
+        voice_tuning.create_variant(db, "missing", "X")
+    clamped = voice_tuning.create_variant(db, persona.id, "Chipmunk", pitch_semitones=40, speed=9)
+    data = voice_tuning.read(clamped)["variant"]
+    assert data["pitch_semitones"] == 8.0
+    assert data["stretch"] == 1.4

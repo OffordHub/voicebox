@@ -529,6 +529,16 @@ class ApiClient {
     });
   }
 
+  async createCharacterVoice(
+    profileId: string,
+    body: { name: string; pitch_semitones: number; speed: number; description?: string },
+  ): Promise<VoiceProfileResponse> {
+    return this.request<VoiceProfileResponse>(`/profiles/${profileId}/variants`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
   async getVoiceTuning(profileId: string): Promise<VoiceTuning> {
     return this.request<VoiceTuning>(`/profiles/${profileId}/tuning`);
   }
@@ -603,10 +613,15 @@ class ApiClient {
     return this.request<SampleConsistencyResponse>(`/profiles/${profileId}/samples/consistency`);
   }
 
-  async prepareSample(file: File, language?: string): Promise<SamplePrepareResponse> {
+  async prepareSample(
+    file: File,
+    language?: string,
+    keepNatural = true,
+  ): Promise<SamplePrepareResponse> {
     const formData = new FormData();
     formData.append('file', file);
     if (language) formData.append('language', language);
+    formData.append('keep_natural', keepNatural ? 'true' : 'false');
     const response = await fetch(`${this.getBaseUrl()}/samples/prepare`, {
       method: 'POST',
       body: formData,

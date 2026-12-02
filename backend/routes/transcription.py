@@ -172,6 +172,7 @@ async def prepare_sample(
     language: str | None = Form(None),
     model: str | None = Form(None),
     transcribe_audio: bool = Form(True, alias="transcribe"),
+    keep_natural: bool = Form(True),
 ):
     """Trim a voice sample to its cleanest 8-20 s, cut only at pauses, and
     transcribe exactly what was kept.
@@ -208,7 +209,9 @@ async def prepare_sample(
         if peak > 0.95:
             audio = audio * (0.95 / peak)
 
-        prepared = await asyncio.to_thread(prepare_reference_sample, audio, sr)
+        prepared = await asyncio.to_thread(
+            prepare_reference_sample, audio, sr, keep_natural=keep_natural
+        )
         # Transcribe the window as recorded (room tone intact), not the padded
         # copy: Whisper loops on stretches of pure digital silence.
         await asyncio.to_thread(

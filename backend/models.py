@@ -181,6 +181,16 @@ class VoiceTuningResponse(BaseModel):
     running: bool = False
     running_auto: bool = False
     reference_mode: str = "all"
+    variant: Optional[dict] = None   # character voice: parent and pitch/speed offset
+
+
+class VoiceVariantCreate(BaseModel):
+    """A character voice built from another Persona."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    pitch_semitones: float = Field(0.0, ge=-8.0, le=8.0)
+    speed: float = Field(1.0, ge=0.7, le=1.4)
+    description: Optional[str] = Field(None, max_length=500)
 
 
 class VoiceTuningUpdate(BaseModel):

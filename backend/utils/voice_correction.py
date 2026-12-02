@@ -24,6 +24,9 @@ MIN_PITCH_SEMITONES = 0.5     # smaller differences aren't audible enough to fix
 MAX_PITCH_SEMITONES = 4.0
 MIN_RATE_CHANGE = 0.08        # 8% faster/slower
 MIN_STRETCH, MAX_STRETCH = 0.75, 1.30
+# Character voices (variants) may go further than automatic corrections.
+MAX_VARIANT_PITCH = 8.0
+MIN_VARIANT_SPEED, MAX_VARIANT_SPEED = 0.7, 1.4
 
 
 def derive_correction(differences_per_take: list[list[dict]]) -> dict:

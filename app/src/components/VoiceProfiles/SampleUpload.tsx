@@ -36,6 +36,7 @@ import { useTranslation } from 'react-i18next';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
 import { AudioSampleUpload } from './AudioSampleUpload';
+import { KeepNaturalToggle } from './KeepNaturalToggle';
 import { SamplePrepNotice } from './SamplePrepNotice';
 import { SampleStylePicker } from './SampleStylePicker';
 import { VoiceMismatchDialog } from './VoiceMismatchDialog';
@@ -163,13 +164,13 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   }, [systemRecordingError, toast]);
 
   // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
-  async function acceptSampleFile(file: File) {
+  async function acceptSampleFile(file: File, natural: boolean = samplePrep.keepNatural) {
     const prepared = await samplePrep.prepare(file, profile?.language, (text) => {
       // Transcript arrived after the Whisper model finished downloading.
       if (!form.getValues('referenceText')?.trim()) {
         form.setValue('referenceText', text, { shouldValidate: true });
       }
-    });
+    }, natural);
     form.setValue('file', prepared ? prepared.file : file, { shouldValidate: true });
     if (prepared?.transcript) {
       form.setValue('referenceText', prepared.transcript, { shouldValidate: true });
@@ -414,6 +415,15 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
                   </TabsContent>
                 )}
               </Tabs>
+
+              <KeepNaturalToggle
+                id="keep-natural-add"
+                checked={samplePrep.keepNatural}
+                onChange={(v) => {
+                  samplePrep.setKeepNatural(v);
+                  if (samplePrep.original) void acceptSampleFile(samplePrep.original, v);
+                }}
+              />
 
               <SamplePrepNotice
                 isPreparing={samplePrep.isPreparing}

@@ -1,3 +1,4 @@
+import { HistoryPage } from '@/components/History/HistoryPage';
 import {
   createRootRoute,
   createRoute,
@@ -108,6 +109,13 @@ const storiesRoute = createRoute({
   component: StoriesTab,
 });
 
+// History route (generated clips, moved off the main page)
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history',
+  component: HistoryPage,
+});
+
 // Voices route
 const voicesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -205,6 +213,7 @@ const serverRedirectRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   storiesRoute,
+  historyRoute,
   capturesRoute,
   voicesRoute,
   effectsRoute,

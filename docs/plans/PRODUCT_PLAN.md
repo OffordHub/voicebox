@@ -405,3 +405,19 @@ Future topic: **accents.** Cloning keeps the speaker's own accent. Changing it w
 designed voices (Qwen instruct); cloned voices are harder. Cross-language speech tends to
 carry the English accent.
 
+## 20. Main page as a jump-off point (2026-12-02)
+
+- The generated-clips list moved off the main page to its own **History** page.
+- Each Persona pill has always-visible jump-off icons: ✏️ edit the voice (Voices page),
+  📖 use it in a story (Stories, with the voice selected), 🎭 create a character from
+  it. Export and delete appear on hover.
+- **Character voices** (first piece of the Voice Color Mixer): a new Persona with the
+  parent's samples plus a pitch (±8 semitones) and speed (0.7-1.4×) offset, applied on
+  top of any measured correction. Presets: Giant, Elder, Hero, Kid, Elf.
+- Samples keep natural pauses and up to ~29 s by default ("Keep my natural pauses");
+  turn it off for the tighter 8-20 s trim.
+
+Open issue: the user's clone still doesn't sound like him with any model or reference
+amount. Next steps: test untrimmed samples, then the video importer and a fine-tuning
+trial (20-60 min of his own speech).
+

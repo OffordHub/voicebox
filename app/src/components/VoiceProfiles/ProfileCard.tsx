@@ -1,4 +1,5 @@
-import { Download, Edit, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { BookOpen, Download, Drama, Pencil, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +16,7 @@ import {
 import type { VoiceProfileResponse } from '@/lib/api/types';
 import { useDeleteProfile, useExportProfile } from '@/lib/hooks/useProfiles';
 import { cn } from '@/lib/utils/cn';
+import { CreateCharacterDialog } from './CreateCharacterDialog';
 import { useServerStore } from '@/stores/serverStore';
 import { useUIStore } from '@/stores/uiStore';
 
@@ -87,10 +89,11 @@ export function ProfileCard({ profile, disabled }: ProfileCardProps) {
 
   const deleteProfile = useDeleteProfile();
   const exportProfile = useExportProfile();
-  const setEditingProfileId = useUIStore((state) => state.setEditingProfileId);
-  const setProfileDialogOpen = useUIStore((state) => state.setProfileDialogOpen);
   const selectedProfileId = useUIStore((state) => state.selectedProfileId);
   const setSelectedProfileId = useUIStore((state) => state.setSelectedProfileId);
+  const setSelectedVoiceId = useUIStore((state) => state.setSelectedVoiceId);
+  const navigate = useNavigate();
+  const [characterOpen, setCharacterOpen] = useState(false);
 
   const isSelected = selectedProfileId === profile.id;
 
@@ -101,11 +104,6 @@ export function ProfileCard({ profile, disabled }: ProfileCardProps) {
       return;
     }
     setSelectedProfileId(isSelected ? null : profile.id);
-  };
-
-  const handleEdit = () => {
-    setEditingProfileId(profile.id);
-    setProfileDialogOpen(true);
   };
 
   const handleDeleteClick = (e: React.MouseEvent) => {
@@ -185,29 +183,65 @@ export function ProfileCard({ profile, disabled }: ProfileCardProps) {
           </p>
         </div>
 
-        <div className="hidden group-hover:flex group-focus-within:flex gap-0.5 items-center pr-5">
+        {/* Housekeeping: only on hover */}
+        <div className="hidden group-hover:flex group-focus-within:flex gap-0.5 items-center">
           <CircleButton
             icon={Download}
             onClick={handleExport}
             disabled={exportProfile.isPending}
             aria-label={t('profiles.card.export')}
-          />
-          <CircleButton
-            icon={Edit}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleEdit();
-            }}
-            aria-label={t('profiles.card.edit')}
+            title={t('profiles.card.export')}
           />
           <CircleButton
             icon={Trash2}
             onClick={handleDeleteClick}
             disabled={deleteProfile.isPending}
             aria-label={t('profiles.card.delete')}
+            title={t('profiles.card.delete')}
           />
         </div>
+
+        {/* Jump-off points: always visible */}
+        <div className="flex gap-0.5 items-center pr-5 pl-1" data-testid="persona-actions">
+          <CircleButton
+            icon={Pencil}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedVoiceId(profile.id);
+              void navigate({ to: '/voices' });
+            }}
+            aria-label={t('profiles.card.editVoice', { name: profile.name })}
+            title={t('profiles.card.editVoice', { name: profile.name })}
+          />
+          <CircleButton
+            icon={BookOpen}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedProfileId(profile.id);
+              void navigate({ to: '/stories' });
+            }}
+            aria-label={t('profiles.card.useInStory', { name: profile.name })}
+            title={t('profiles.card.useInStory', { name: profile.name })}
+          />
+          {(profile.voice_type ?? 'cloned') === 'cloned' && (
+            <CircleButton
+              icon={Drama}
+              onClick={(e) => {
+                e.stopPropagation();
+                setCharacterOpen(true);
+              }}
+              aria-label={t('profiles.card.createCharacter', { name: profile.name })}
+              title={t('profiles.card.createCharacter', { name: profile.name })}
+            />
+          )}
+        </div>
       </div>
+
+      <CreateCharacterDialog
+        profile={profile}
+        open={characterOpen}
+        onOpenChange={setCharacterOpen}
+      />
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent>

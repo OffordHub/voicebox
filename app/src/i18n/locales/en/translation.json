@@ -20,7 +20,8 @@
     "audio": "Audio",
     "models": "Models",
     "settings": "Settings",
-    "updateBadge": "Update"
+    "updateBadge": "Update",
+    "history": "History"
   },
   "captures": {
     "title": "Captures",
@@ -412,7 +413,10 @@
       "edit": "Edit profile",
       "delete": "Delete profile",
       "selectLabel": "{{name}}, {{language}}. Select as voice for generation.",
-      "selectLabelSelected": "{{name}}, {{language}}. Selected as voice for generation."
+      "selectLabelSelected": "{{name}}, {{language}}. Selected as voice for generation.",
+      "editVoice": "Edit {{name}}'s voice",
+      "useInStory": "Use {{name}} in a story",
+      "createCharacter": "Create a character from {{name}}'s voice"
     },
     "list": {
       "errorLoading": "Error loading profiles: {{message}}",
@@ -1341,7 +1345,9 @@
     "reviewTranscript": "Check that the transcript matches exactly what's said in the clip, then save. Any mismatch can make the voice say extra words.",
     "whisperDownloading": "The transcription model is downloading for the first time. The transcript will fill in here automatically when it's ready (a minute or two), or you can type it yourself.",
     "typeTranscript": "Type exactly what's said in the clip before saving.",
-    "failed": "Couldn't trim this recording automatically. Recordings over 30 seconds can't be saved untrimmed, so please try again or record a shorter take."
+    "failed": "Couldn't trim this recording automatically. Recordings over 30 seconds can't be saved untrimmed, so please try again or record a shorter take.",
+    "keepNatural": "Keep my natural pauses",
+    "keepNaturalHint": "Uses up to 30 seconds of the recording with your pauses left in. Turn off to trim to the cleanest 10–20 seconds."
   },
   "voiceCheck": {
     "mismatchTitle": "This doesn't sound like {{name}}",
@@ -1462,6 +1468,33 @@
       "all": "all samples",
       "extended": "~30 s",
       "focused": "best 10 s"
-    }
+    },
+    "variant": "🎭 Character voice based on {{parent}}: pitch {{pitch}}, speed {{speed}}."
+  },
+  "character": {
+    "title": "Create a character from {{name}}'s voice",
+    "description": "A new voice built from {{name}}'s recordings, shifted in pitch and speed. Great for story characters.",
+    "defaultName": "{{name}} (character)",
+    "name": "Character name",
+    "pitch": "Pitch",
+    "pitchNormal": "same as original",
+    "semitones": "{{n}} semitones",
+    "deeper": "deeper",
+    "higher": "higher",
+    "speed": "Speed",
+    "speedNormal": "same as original",
+    "faster": "{{pct}}% faster",
+    "slower": "{{pct}}% slower",
+    "presets": {
+      "giant": "🧌 Giant",
+      "elder": "👴 Elder",
+      "hero": "🦸 Hero",
+      "kid": "🧒 Kid",
+      "elf": "🧝 Elf"
+    },
+    "hint": "You can create several characters from one voice. Each appears as its own Persona.",
+    "create": "Create character",
+    "created": "{{name}} created from {{parent}}'s voice",
+    "failed": "Couldn't create the character"
   }
 }
