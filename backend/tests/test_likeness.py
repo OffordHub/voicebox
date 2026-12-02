@@ -110,7 +110,10 @@ def test_without_voiceprint_encoder_still_reports_characteristics(db, persona, m
     monkeypatch.setattr(voiceprint, "_load_encoder", lambda: None)
     g = _generation(db, persona, voice(130), "noenc")
     r = likeness.generation_likeness(db, g.id)
-    assert r["likeness"]["available"] is False
+    # The trait comparison still gives a score without the voiceprint encoder.
+    assert r["likeness"]["voiceprint_score"] is None
+    assert r["likeness"]["traits_score"] is not None
+    assert r["likeness"]["score"] == r["likeness"]["traits_score"]
     assert any(d["key"] == "pitch_hz" for d in r["differences"])
 
 
@@ -152,3 +155,27 @@ def test_endpoint(db, persona):
     assert resp.status_code == 200, resp.text
     assert resp.json()["profile_name"] == "Ryan"
     assert client.get("/history/missing/likeness").status_code == 404
+
+
+
+def test_overall_score_spreads_out_close_models():
+    """Two clips with near-identical voiceprint scores: the one with trait
+    differences must score clearly lower overall."""
+    vp = {"available": True, "score": 99, "verdict": "very close", "sample_count": 3}
+    clean = [{"key": k, "delta": 0.0} for k in voice_analysis.NOTICEABLE]
+    off = [{"key": "pitch_hz", "delta": -2.0}, {"key": "pitch_variation_st", "delta": -22.0},
+           {"key": "speaking_rate_wps", "delta": 31.0}] + [
+        {"key": k, "delta": 0.0} for k in voice_analysis.NOTICEABLE
+        if k not in ("pitch_hz", "pitch_variation_st", "speaking_rate_wps")]
+    a = likeness.combine_scores(vp, clean)
+    b = likeness.combine_scores(vp, off)
+    assert a["score"] >= 98
+    assert a["score"] - b["score"] >= 12
+    assert b["voiceprint_score"] == 99
+
+
+def test_pause_wording():
+    a = voice_analysis.VoiceStats(8, 5, 110, 2.0, 3.0, 1000, 0.001, 3, 0.30)
+    b = voice_analysis.VoiceStats(8, 5, 110, 2.0, 3.0, 1000, 0.001, 3, 0.18)
+    diffs = {d["key"]: d for d in voice_analysis.compare(a, b, "Ryan")}
+    assert diffs["pause_ratio"]["summary"] == "The clone pauses less often than Ryan."

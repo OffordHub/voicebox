@@ -406,6 +406,10 @@ async def stream_speech(
     finally:
         release_generation_memory(tts_model)
 
+    from ..services import voice_tuning
+
+    audio = voice_tuning.apply_for_profile(data.profile_id, engine, audio, sample_rate)
+
     effects_chain_config = None
     if data.effects_chain is not None:
         effects_chain_config = [e.model_dump() for e in data.effects_chain]

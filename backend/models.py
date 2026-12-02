@@ -88,6 +88,8 @@ class LikenessScore(BaseModel):
     available: bool
     score: Optional[int] = None          # 0-100; 100 = as close as your own recordings
     verdict: Optional[str] = None        # very close | close | somewhat like | not much like
+    voiceprint_score: Optional[int] = None
+    traits_score: Optional[int] = None
     similarity: Optional[float] = None
     self_similarity: Optional[float] = None
     sample_count: Optional[int] = None
@@ -155,8 +157,25 @@ class LikenessCompareJob(BaseModel):
     text: str
     style: Optional[str] = None
     finished: bool
+    auto: bool = False
     takes: list[LikenessCompareTake]
     ranking: list[int] = []
+    # Per-engine corrections saved when the comparison finished
+    corrections: Optional[dict] = None
+
+
+class VoiceTuningResponse(BaseModel):
+    """Best model found by the Likeness Lab and automatic voice corrections."""
+
+    auto_correct: bool = True
+    auto_tuned: Optional[dict] = None
+    corrections: dict = {}
+    running: bool = False
+    running_auto: bool = False
+
+
+class VoiceTuningUpdate(BaseModel):
+    auto_correct: bool
 
 
 class VoiceprintMatch(BaseModel):

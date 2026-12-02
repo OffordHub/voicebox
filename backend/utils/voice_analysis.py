@@ -161,8 +161,11 @@ _TRAITS = [
     ("brightness_hz", "Brightness", "percent", 12.0, ("darker, more muffled", "brighter, thinner")),
     ("breathiness", "Breathiness", "db", 3.0, ("cleaner, less airy", "breathier, more airy")),
     ("loudness_variation_db", "Loudness variation", "percent", 20.0, ("more even", "more dynamic")),
-    ("pause_ratio", "Pauses", "points", 8.0, ("fewer pauses", "more pauses")),
+    ("pause_ratio", "Pauses", "points", 8.0, ("pauses less often", "pauses more often")),
 ]
+
+# How big a difference has to be before it's "noticeable", per trait (same units as delta).
+NOTICEABLE = {key: threshold for key, _label, _unit, threshold, _words in _TRAITS}
 
 
 def compare(real: VoiceStats, generated: VoiceStats, name: str = "you") -> list[dict]:
@@ -193,6 +196,8 @@ def compare(real: VoiceStats, generated: VoiceStats, name: str = "you") -> list[
             summary = f"Close to {name}."
         elif unit == "db":
             summary = f"The clone sounds {amount} {word} than {name}."
+        elif unit == "points":
+            summary = f"The clone {word} than {name}."
         else:
             summary = f"The clone is {amount} {word} than {name}."
         out.append({

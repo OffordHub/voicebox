@@ -22,7 +22,7 @@ import traceback
 from typing import Literal, Optional
 
 from .. import config
-from . import history, profiles
+from . import history, profiles, voice_tuning
 from ..database import get_db
 from ..utils.tasks import get_task_manager
 
@@ -118,6 +118,9 @@ async def run_generation(
             engine=engine,
             **gen_kwargs,
         )
+
+        # Nudge pitch/timing toward the real voice (Likeness Lab corrections).
+        audio = voice_tuning.apply_for_profile(profile_id, engine, audio, sample_rate)
 
         # --- Normalize (generate and regenerate always; retry skips) -----
         if normalize or mode == "regenerate":
@@ -289,6 +292,7 @@ async def generate_audio_sync(
     max_chunk_chars: Optional[int] = None,
     crossfade_ms: Optional[int] = None,
     style: Optional[str] = None,
+    apply_correction: bool = True,
 ) -> bytes:
     """Run a TTS generation synchronously and return the resulting wav bytes.
 
@@ -351,6 +355,9 @@ async def generate_audio_sync(
             engine=engine,
             **gen_kwargs,
         )
+
+        if apply_correction:
+            audio = voice_tuning.apply_for_profile(profile_id, engine, audio, sample_rate)
 
         if normalize:
             audio = normalize_audio(audio)

@@ -308,14 +308,33 @@ export interface LikenessCompareJob {
   text: string;
   style: string | null;
   finished: boolean;
+  auto?: boolean;
   takes: LikenessCompareTake[];
   ranking: number[];
+  corrections?: Record<string, VoiceCorrection & { summary: string }> | null;
+}
+
+export interface VoiceCorrection {
+  pitch_semitones: number;
+  stretch: number;
+  takes: number;
+  updated?: number;
+}
+
+export interface VoiceTuning {
+  auto_correct: boolean;
+  auto_tuned: { engine: string; model_size: string; label: string; score: number; ran_at: number } | null;
+  corrections: Record<string, VoiceCorrection & { summary: string }>;
+  running: boolean;
+  running_auto: boolean;
 }
 
 export interface LikenessScore {
   available: boolean;
   score?: number | null;
   verdict?: 'very close' | 'close' | 'somewhat like' | 'not much like' | null;
+  voiceprint_score?: number | null;
+  traits_score?: number | null;
   similarity?: number | null;
   self_similarity?: number | null;
   sample_count?: number | null;

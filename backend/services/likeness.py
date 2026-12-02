@@ -93,14 +93,7 @@ def likeness_score(db: Session, profile_id: str, audio: np.ndarray, sr: int) -> 
     self_similarity = max(self_similarity, DIFFERENT_SPEAKER_SIMILARITY + 0.1)
     scaled = (similarity - DIFFERENT_SPEAKER_SIMILARITY) / (self_similarity - DIFFERENT_SPEAKER_SIMILARITY)
     score = round(100 * float(np.clip(scaled, 0.0, 1.0)))
-    if score >= 85:
-        verdict = "very close"
-    elif score >= 65:
-        verdict = "close"
-    elif score >= 40:
-        verdict = "somewhat like"
-    else:
-        verdict = "not much like"
+    verdict = _verdict(score)
     return {
         "available": True,
         "score": score,
@@ -109,6 +102,55 @@ def likeness_score(db: Session, profile_id: str, audio: np.ndarray, sr: int) -> 
         "self_similarity": round(self_similarity, 3),
         "sample_count": len(vectors),
     }
+
+
+# Weight of the voiceprint vs. the trait-by-trait match in the overall score.
+VOICEPRINT_WEIGHT = 0.6
+
+
+def traits_score(differences: list[dict]) -> int | None:
+    """0-100: how closely pitch, speed, liveliness, tone... match. Each trait
+    scores 1.0 when identical, 0.5 at the "noticeable" line, 0 at twice it."""
+    if not differences:
+        return None
+    closeness = []
+    for d in differences:
+        threshold = voice_analysis.NOTICEABLE.get(d["key"], 1.0)
+        closeness.append(max(0.0, 1.0 - 0.5 * abs(d["delta"]) / threshold))
+    return round(100 * sum(closeness) / len(closeness))
+
+
+def combine_scores(score: dict, differences: list[dict]) -> dict:
+    """Overall likeness = voiceprint (does it sound like the same person?) and
+    traits (does it match their pitch, speed, liveliness...?). Voiceprint
+    scores alone crowd together near 100% for good models; the trait part
+    spreads them out in line with the differences the report lists."""
+    traits = traits_score(differences)
+    out = dict(score)
+    out["voiceprint_score"] = score.get("score") if score.get("available") else None
+    out["traits_score"] = traits
+    if score.get("available") and traits is not None:
+        overall = round(VOICEPRINT_WEIGHT * score["score"] + (1 - VOICEPRINT_WEIGHT) * traits)
+    elif score.get("available"):
+        overall = score["score"]
+    elif traits is not None:
+        overall = traits
+        out["available"] = True
+    else:
+        return out
+    out["score"] = overall
+    out["verdict"] = _verdict(overall)
+    return out
+
+
+def _verdict(score: int) -> str:
+    if score >= 85:
+        return "very close"
+    if score >= 65:
+        return "close"
+    if score >= 40:
+        return "somewhat like"
+    return "not much like"
 
 
 _TIPS = {
@@ -176,6 +218,7 @@ def score_audio(db: Session, profile_id: str, audio: np.ndarray, sr: int, text: 
     generated = voice_analysis.analyze(audio, sr, text)
     real = persona_characteristics(db, profile_id)
     differences = voice_analysis.compare(real, generated, name) if real else []
+    score = combine_scores(score, differences)
     return {
         "likeness": score,
         "real": real.to_dict() if real else None,

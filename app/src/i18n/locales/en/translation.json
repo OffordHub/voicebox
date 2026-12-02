@@ -1387,8 +1387,8 @@
     "titleGeneric": "Likeness",
     "description": "Compares this clip with the Persona's real recordings: an overall voiceprint score, then trait by trait.",
     "loading": "Analyzing the clip and the real recordings…",
-    "scoreExplain_one": "100% means as close as your own recordings are to each other. Based on {{count}} sample. Add more for a steadier score.",
-    "scoreExplain_other": "100% means as close as your own recordings are to each other. Based on {{count}} samples.",
+    "scoreExplain_one": "The voiceprint part is 100% when the clip is as close as your own recordings are to each other. Based on {{count}} sample. Add more for a steadier score.",
+    "scoreExplain_other": "The voiceprint part is 100% when the clip is as close as your own recordings are to each other. Based on {{count}} samples.",
     "scoreUnavailable": "The likeness score needs the voiceprint model, which downloads automatically the first time it's online. The trait comparison below still works.",
     "verdict": {
       "very_close": "Very close to {{name}}",
@@ -1408,7 +1408,8 @@
       "pause_ratio": "Pauses"
     },
     "noSamples": "This Persona has no speech samples to compare with.",
-    "tipsTitle": "How to get closer"
+    "tipsTitle": "How to get closer",
+    "subscores": "Voiceprint {{voiceprint}}% · Pitch, speed & tone {{traits}}%"
   },
   "autoCompare": {
     "open": "Find the best voice model for this voice",
@@ -1429,6 +1430,19 @@
     "listenHint": "Scores are a guide. Listen to the top few and trust your ears (and your family's).",
     "done": "Done (delete test clips)",
     "stop": "Stop and delete test clips",
-    "startFailed": "Couldn't start the comparison"
+    "startFailed": "Couldn't start the comparison",
+    "sentenceHint": "You don't need to say anything. Each voice model reads this sentence in {{name}}'s cloned voice, built from the samples already saved.",
+    "correctionsTitle": "Corrections saved",
+    "correctionsHint": "From now on, each model's output is nudged by these amounts to sound more like the real voice. You can switch this off in the Persona's Voice tuning panel."
+  },
+  "voiceTuning": {
+    "title": "Voice tuning",
+    "autoRunning": "Finding the best voice model for {{name}} in the background…",
+    "best": "Best model: {{model}} ({{score}}%).",
+    "isDefault": "It's the default for this voice.",
+    "defaultIs": "Default is set to {{model}}.",
+    "notYet": "Not tuned yet. Run a comparison to find the voice model that sounds most like this person.",
+    "autoCorrect": "Automatically correct pitch and speed",
+    "compare": "Compare voice models"
   }
 }

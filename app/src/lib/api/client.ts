@@ -57,6 +57,7 @@ import type {
   LikenessResponse,
   LikenessModelOption,
   LikenessCompareJob,
+  VoiceTuning,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -524,6 +525,17 @@ class ApiClient {
     return this.request<CaptureSettings>('/settings/captures', {
       method: 'PUT',
       body: JSON.stringify(patch),
+    });
+  }
+
+  async getVoiceTuning(profileId: string): Promise<VoiceTuning> {
+    return this.request<VoiceTuning>(`/profiles/${profileId}/tuning`);
+  }
+
+  async updateVoiceTuning(profileId: string, body: { auto_correct: boolean }): Promise<VoiceTuning> {
+    return this.request<VoiceTuning>(`/profiles/${profileId}/tuning`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
     });
   }
 

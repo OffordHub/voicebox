@@ -32,10 +32,12 @@ def compare_env(db, persona, monkeypatch):  # noqa: F811
         {"key": "tada:1B", "engine": "tada", "model_size": "1B", "label": "TADA 1B", "downloaded": False},
     ])
 
-    async def fake_generate(*, engine, seed, **kwargs):
+    async def fake_generate(*, engine, seed, text, **kwargs):
         if engine == "luxtts":
             raise RuntimeError("engine exploded")
-        audio = voice(PITCH_BY_ENGINE[engine] + (seed % 3))
+        # Speak at the Persona's pace (15 words in 8 s) so only pitch differs.
+        seconds = len(text.split()) * 8 / 15
+        audio = voice(PITCH_BY_ENGINE[engine] + (seed % 3), seconds=seconds)
         buf = io.BytesIO()
         sf.write(buf, audio, SR, format="WAV")
         return buf.getvalue()

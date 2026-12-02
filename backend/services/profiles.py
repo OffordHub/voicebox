@@ -307,6 +307,16 @@ async def add_profile_sample(
     # Since a new sample was added, any cached combined audio is now stale
     clear_profile_cache(profile_id)
 
+    # First sample of a new Persona: find its best voice model in the
+    # background (Likeness Lab auto-tune). Never blocks or fails the save.
+    try:
+        if db.query(DBProfileSample).filter_by(profile_id=profile_id).count() == 1:
+            from . import likeness_compare
+
+            likeness_compare.maybe_auto_tune(profile_id)
+    except Exception:
+        logger.debug("Auto-tune not started", exc_info=True)
+
     return ProfileSampleResponse.model_validate(db_sample)
 
 

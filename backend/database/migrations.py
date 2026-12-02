@@ -145,6 +145,8 @@ def _migrate_profiles(engine, inspector, tables: set[str]) -> None:
     if "profiles" not in tables:
         return
     columns = _get_columns(inspector, "profiles")
+    if "voice_tuning" not in columns:
+        _add_column(engine, "profiles", "voice_tuning TEXT", "voice_tuning")
     if "avatar_path" not in columns:
         _add_column(engine, "profiles", "avatar_path VARCHAR", "avatar_path")
     if "effects_chain" not in columns:

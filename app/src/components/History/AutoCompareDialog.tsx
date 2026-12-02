@@ -150,6 +150,9 @@ export function AutoCompareDialog({
           <div className="space-y-4">
             <div className="space-y-1.5">
               <div className="text-sm font-medium">{t('autoCompare.sentence')}</div>
+              <p className="text-xs text-muted-foreground">
+                {t('autoCompare.sentenceHint', { name: profileName })}
+              </p>
               <Textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -281,6 +284,23 @@ export function AutoCompareDialog({
                 </div>
               );
             })}
+            {job.finished && job.corrections && Object.keys(job.corrections).length > 0 && (
+              <div
+                className="rounded-lg border p-3 text-xs space-y-1"
+                data-testid="auto-compare-corrections"
+              >
+                <p className="font-medium text-sm">{t('autoCompare.correctionsTitle')}</p>
+                {Object.entries(job.corrections).map(([engine, corr]) => (
+                  <p key={engine} className="text-muted-foreground">
+                    <span className="text-foreground">
+                      {job.takes.find((tk) => tk.engine === engine)?.label ?? engine}:
+                    </span>{' '}
+                    {corr.summary}
+                  </p>
+                ))}
+                <p className="text-muted-foreground pt-1">{t('autoCompare.correctionsHint')}</p>
+              </div>
+            )}
             {job.finished && (
               <p className="text-xs text-muted-foreground pt-1">{t('autoCompare.listenHint')}</p>
             )}

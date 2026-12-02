@@ -48,6 +48,7 @@ class Take:
     similarity: float | None = None
     noticeable: list[str] = field(default_factory=list)  # plain-language differences
     error: str | None = None
+    differences: list[dict] = field(default_factory=list, repr=False)  # full trait comparison
 
 
 @dataclass
@@ -59,6 +60,9 @@ class CompareJob:
     style: str | None
     created: float
     takes: list[Take]
+    auto: bool = False          # started automatically for a new Persona
+    finalized: bool = False
+    corrections: dict | None = None
 
     @property
     def dir(self) -> Path:
@@ -78,8 +82,10 @@ class CompareJob:
             "text": self.text,
             "style": self.style,
             "finished": finished,
-            "takes": [asdict(t) for t in self.takes],
+            "auto": self.auto,
+            "takes": [{k: v for k, v in asdict(t).items() if k != "differences"} for t in self.takes],
             "ranking": ranking,
+            "corrections": self.corrections,
         }
 
 
@@ -126,6 +132,7 @@ def start_compare(
     style: str | None = None,
     models: list[str] | None = None,
     takes_per_model: int = 2,
+    auto: bool = False,
 ) -> CompareJob:
     """Queue a comparison. *models* are "engine:model_size" keys; default is
     every downloaded voice-cloning model."""
@@ -159,6 +166,7 @@ def start_compare(
         style=style,
         created=time.time(),
         takes=[],
+        auto=auto,
     )
     for m in chosen:
         for seed in seeds[:takes_per_model]:
@@ -192,6 +200,7 @@ async def _run_take(job: CompareJob, take: Take) -> None:
             model_size=take.model_size,
             seed=take.seed,
             style=job.style,
+            apply_correction=False,  # measure the model as it is
         )
         path = job.audio_path(take.index)
         path.write_bytes(wav)
@@ -205,11 +214,76 @@ async def _run_take(job: CompareJob, take: Take) -> None:
         take.verdict = result["likeness"].get("verdict")
         take.similarity = result["likeness"].get("similarity")
         take.noticeable = [d["summary"] for d in result["differences"] if d["noticeable"]]
+        take.differences = result["differences"]
         take.status = "done"
     except Exception as e:  # one engine failing must not sink the comparison
         logger.exception("Likeness compare take %s failed", take.index)
         take.status = "failed"
         take.error = str(e)[:300]
+    finally:
+        if all(t.status in ("done", "failed", "cancelled") for t in job.takes):
+            _finalize(job)
+
+
+def _finalize(job: CompareJob) -> None:
+    """Save each model's measured correction; on automatic runs, also make the
+    winner the default model unless the user already picked one."""
+    from ..utils import voice_correction
+    from . import voice_tuning
+
+    if job.finalized:
+        return
+    job.finalized = True
+    done = [t for t in job.takes if t.status == "done" and t.score is not None]
+    if not done:
+        return
+    by_engine: dict[str, list[list[dict]]] = {}
+    for t in done:
+        by_engine.setdefault(t.engine, []).append(t.differences)
+    best = max(done, key=lambda t: t.score)
+    winner = {"engine": best.engine, "model_size": best.model_size, "label": best.label, "score": best.score}
+    db = next(get_db())
+    try:
+        data = voice_tuning.record_comparison(
+            db, job.profile_id, by_engine, winner=winner, set_default_if_unset=job.auto
+        )
+        job.corrections = {
+            engine: {**corr, "summary": voice_correction.describe(corr)}
+            for engine, corr in data["corrections"].items()
+            if engine in by_engine
+        }
+    except Exception:
+        logger.exception("Could not save comparison results for %s", job.profile_id)
+    finally:
+        db.close()
+        if job.auto:  # nobody is listening to automatic runs; free the disk now
+            shutil.rmtree(job.dir, ignore_errors=True)
+
+
+def maybe_auto_tune(profile_id: str) -> CompareJob | None:
+    """Run a light comparison for a Persona that has never been tuned (one take
+    per downloaded model). Quietly does nothing if it can't run."""
+    from . import voice_tuning
+
+    db = next(get_db())
+    try:
+        profile = db.query(DBVoiceProfile).filter_by(id=profile_id).first()
+        if profile is None or (profile.voice_type or "cloned") != "cloned":
+            return None
+        if voice_tuning.read(profile).get("auto_tuned"):
+            return None
+    finally:
+        db.close()
+    try:
+        return start_compare(profile_id, takes_per_model=1, auto=True)
+    except Exception as e:
+        logger.info("Auto-tune skipped for %s: %s", profile_id, e)
+        return None
+
+
+def latest_job_for(profile_id: str) -> CompareJob | None:
+    jobs = [j for j in _jobs.values() if j.profile_id == profile_id]
+    return max(jobs, key=lambda j: j.created) if jobs else None
 
 
 def get_job(job_id: str) -> CompareJob | None:

@@ -1,0 +1,125 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loader2, SlidersHorizontal, Trophy } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AutoCompareDialog } from '@/components/History/AutoCompareDialog';
+import { Button } from '@/components/ui/button';
+import { Toggle } from '@/components/ui/toggle';
+import { apiClient } from '@/lib/api/client';
+
+const ENGINE_LABELS: Record<string, string> = {
+  qwen: 'Qwen3-TTS',
+  chatterbox: 'Chatterbox',
+  chatterbox_turbo: 'Chatterbox Turbo',
+  luxtts: 'LuxTTS',
+  tada: 'TADA',
+  omnivoice: 'OmniVoice',
+};
+
+/** Likeness Lab results for a Persona: best model, per-model corrections, and the switch. */
+export function VoiceTuningPanel({
+  profileId,
+  profileName,
+  defaultEngine,
+}: {
+  profileId: string;
+  profileName: string;
+  defaultEngine?: string | null;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [compareOpen, setCompareOpen] = useState(false);
+
+  const { data: tuning } = useQuery({
+    queryKey: ['voice-tuning', profileId],
+    queryFn: () => apiClient.getVoiceTuning(profileId),
+    refetchInterval: (q) => (q.state.data?.running ? 5000 : false),
+  });
+
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) =>
+      apiClient.updateVoiceTuning(profileId, { auto_correct: enabled }),
+    onSuccess: (data) => queryClient.setQueryData(['voice-tuning', profileId], data),
+  });
+
+  const corrections = Object.entries(tuning?.corrections ?? {});
+  const best = tuning?.auto_tuned;
+
+  return (
+    <div className="rounded-lg border p-3 space-y-3" data-testid="voice-tuning-panel">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <SlidersHorizontal className="h-4 w-4 text-accent" />
+        {t('voiceTuning.title')}
+      </div>
+
+      {tuning?.running_auto && (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          {t('voiceTuning.autoRunning', { name: profileName })}
+        </p>
+      )}
+
+      {best ? (
+        <p className="text-xs text-muted-foreground" data-testid="voice-tuning-best">
+          <Trophy className="inline h-3.5 w-3.5 mr-1 text-emerald-600" />
+          {t('voiceTuning.best', { model: best.label, score: best.score })}
+          {defaultEngine === best.engine
+            ? ` ${t('voiceTuning.isDefault')}`
+            : defaultEngine
+              ? ` ${t('voiceTuning.defaultIs', { model: ENGINE_LABELS[defaultEngine] ?? defaultEngine })}`
+              : ''}
+        </p>
+      ) : (
+        !tuning?.running_auto && (
+          <p className="text-xs text-muted-foreground">{t('voiceTuning.notYet')}</p>
+        )
+      )}
+
+      {corrections.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={`auto-correct-${profileId}`} className="text-xs font-medium">
+              {t('voiceTuning.autoCorrect')}
+            </label>
+            <Toggle
+              id={`auto-correct-${profileId}`}
+              checked={tuning?.auto_correct ?? true}
+              onCheckedChange={(v) => toggle.mutate(v)}
+            />
+          </div>
+          <ul className="space-y-0.5 text-xs text-muted-foreground">
+            {corrections.map(([engine, corr]) => (
+              <li key={engine}>
+                <span className="text-foreground">{ENGINE_LABELS[engine] ?? engine}:</span>{' '}
+                {corr.summary}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-full"
+        onClick={() => setCompareOpen(true)}
+      >
+        <Trophy className="h-4 w-4 mr-2" />
+        {t('voiceTuning.compare')}
+      </Button>
+      <AutoCompareDialog
+        profileId={profileId}
+        profileName={profileName}
+        open={compareOpen}
+        onOpenChange={(o) => {
+          setCompareOpen(o);
+          if (!o) {
+            queryClient.invalidateQueries({ queryKey: ['voice-tuning', profileId] });
+            queryClient.invalidateQueries({ queryKey: ['profiles'] });
+          }
+        }}
+      />
+    </div>
+  );
+}

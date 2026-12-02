@@ -368,12 +368,24 @@ Phase 1 ✅
   try another engine).
 - `GET /history/{id}/likeness`, and "How much like <name>?" in each history item's menu.
 
+Phase 2 ✅
+- **Auto-compare:** one test sentence across every downloaded model (2 takes each),
+  scored and ranked; "Use this" sets the Persona's default model.
+- **Auto-tune:** a Persona's first sample triggers a light background comparison;
+  the winner becomes the default unless the user already chose one.
+- **Automatic correction** (`backend/utils/voice_correction.py`,
+  `services/voice_tuning.py`): each comparison saves a per-model pitch/timing
+  correction (median across takes, capped at ±4 semitones and 0.75-1.30× speed),
+  applied after generation in every path (Rubber Band via pedalboard). On by default,
+  switchable per Persona.
+- **Stricter score:** overall = 60% voiceprint + 40% traits (pitch, speed, liveliness,
+  tone...), so close models spread out.
+
+Real result (2026-12-02, the user's own voice): Chatterbox take 1 matched with no
+noticeable differences; Qwen3-TTS 1.7B came out ~2 semitones low, ~22% flatter and
+~31% faster, which explains the family's "doesn't sound exactly like me".
+
 Next phases
-- **Auto-compare:** one click generates a test line across engines, samples and seeds,
-  scores each, and plays the top three; the winner becomes the Persona's default
-  engine and settings.
-- **Automatic correction:** small pitch, speed and tone differences corrected after
-  generation (first piece of the Voice Color Mixer, calibrated to the real voice).
 - **Family A/B test:** blind comparison of two clips (optionally including a real
   recording as a control).
 - **Fine-tuning:** with 30-60+ min of clean speech (video importer), train a model on

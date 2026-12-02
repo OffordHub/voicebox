@@ -100,3 +100,49 @@ async def delete_likeness_compare(job_id: str):
     if not likeness_compare.delete_job(job_id):
         raise HTTPException(status_code=404, detail="Comparison not found")
     return {"deleted": job_id}
+
+
+# ── per-Persona tuning ──────────────────────────────────────────────────────
+
+
+def _tuning_response(profile_id: str, data: dict) -> "models.VoiceTuningResponse":
+    from ..services import likeness_compare
+    from ..utils import voice_correction
+
+    job = likeness_compare.latest_job_for(profile_id)
+    return models.VoiceTuningResponse(
+        auto_correct=data.get("auto_correct", True),
+        auto_tuned=data.get("auto_tuned"),
+        corrections={
+            engine: {**corr, "summary": voice_correction.describe(corr)}
+            for engine, corr in (data.get("corrections") or {}).items()
+        },
+        running=bool(job and not job.to_dict()["finished"]),
+        running_auto=bool(job and job.auto and not job.to_dict()["finished"]),
+    )
+
+
+@router.get("/profiles/{profile_id}/tuning", response_model=models.VoiceTuningResponse)
+async def get_voice_tuning(profile_id: str, db: Session = Depends(get_db)):
+    """Best model found by the Likeness Lab and the per-model corrections."""
+    from ..database import VoiceProfile as DBVoiceProfile
+    from ..services import voice_tuning
+
+    profile = db.query(DBVoiceProfile).filter_by(id=profile_id).first()
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return _tuning_response(profile_id, voice_tuning.read(profile))
+
+
+@router.put("/profiles/{profile_id}/tuning", response_model=models.VoiceTuningResponse)
+async def update_voice_tuning(
+    profile_id: str, data: models.VoiceTuningUpdate, db: Session = Depends(get_db)
+):
+    """Turn automatic pitch/speed correction on or off for this Persona."""
+    from ..services import voice_tuning
+
+    try:
+        result = voice_tuning.set_auto_correct(db, profile_id, data.auto_correct)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    return _tuning_response(profile_id, result)

@@ -113,6 +113,18 @@ export function LikenessDialog({
                         name: data.profile_name,
                       })}
                     </p>
+                    {data.likeness.voiceprint_score != null &&
+                      data.likeness.traits_score != null && (
+                        <p
+                          className="text-xs text-muted-foreground"
+                          data-testid="likeness-subscores"
+                        >
+                          {t('likeness.subscores', {
+                            voiceprint: data.likeness.voiceprint_score,
+                            traits: data.likeness.traits_score,
+                          })}
+                        </p>
+                      )}
                     <p className="text-xs text-muted-foreground">
                       {t('likeness.scoreExplain', { count: data.likeness.sample_count ?? 0 })}
                     </p>
