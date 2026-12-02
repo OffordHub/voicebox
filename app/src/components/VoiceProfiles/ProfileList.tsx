@@ -80,11 +80,11 @@ export function ProfileList() {
             </CardContent>
           </Card>
         ) : (
-          <div className="flex gap-4 overflow-x-auto p-1 pb-1 lg:grid lg:grid-cols-3 lg:auto-rows-auto lg:overflow-x-visible lg:pb-[150px]">
+          <div className="flex flex-col gap-3 p-1 pb-1 lg:pb-[150px]">
             {sortedProfiles.map((profile) => (
               <div
                 key={profile.id}
-                className="shrink-0 w-[200px] lg:w-auto lg:shrink"
+                className="w-full min-w-0"
                 ref={(el) => {
                   if (el) cardRefs.current.set(profile.id, el);
                   else cardRefs.current.delete(profile.id);

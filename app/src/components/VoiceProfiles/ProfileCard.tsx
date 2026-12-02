@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CircleButton } from '@/components/ui/circle-button';
 import {
   Dialog,
@@ -16,6 +15,7 @@ import {
 import type { VoiceProfileResponse } from '@/lib/api/types';
 import { useDeleteProfile, useExportProfile } from '@/lib/hooks/useProfiles';
 import { cn } from '@/lib/utils/cn';
+import { useServerStore } from '@/stores/serverStore';
 import { useUIStore } from '@/stores/uiStore';
 
 /** Human-readable display names for preset engine badges. */
@@ -24,6 +24,57 @@ const ENGINE_DISPLAY_NAMES: Record<string, string> = {
   qwen_custom_voice: 'CustomVoice',
   qwen_voice_design: 'VoiceDesign',
 };
+
+const AVATAR_COLORS = [
+  'from-amber-400 to-orange-500',
+  'from-sky-400 to-indigo-500',
+  'from-emerald-400 to-teal-500',
+  'from-pink-400 to-rose-500',
+  'from-violet-400 to-purple-500',
+  'from-lime-400 to-green-500',
+];
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return (
+    ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() ||
+    '?'
+  );
+}
+
+/**
+ * The Persona's picture as a full-height circle at the left end of the pill,
+ * so its curve follows the pill's rounded edge. Initials on a color when
+ * there's no picture.
+ */
+function PersonaAvatar({ profile }: { profile: VoiceProfileResponse }) {
+  const serverUrl = useServerStore((state) => state.serverUrl);
+  const [failed, setFailed] = useState(false);
+  const hash = [...profile.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const showImage = !!profile.avatar_path && !failed;
+  return (
+    <div
+      className={cn(
+        'h-[76px] w-[76px] shrink-0 rounded-full overflow-hidden -ml-px flex items-center justify-center',
+        !showImage && `bg-gradient-to-br ${AVATAR_COLORS[hash % AVATAR_COLORS.length]}`,
+      )}
+      data-testid="persona-avatar"
+    >
+      {showImage ? (
+        <img
+          src={`${serverUrl}/profiles/${profile.id}/avatar?v=${encodeURIComponent(profile.updated_at)}`}
+          alt=""
+          className="h-full w-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="text-xl font-semibold text-white drop-shadow-sm">
+          {initials(profile.name)}
+        </span>
+      )}
+    </div>
+  );
+}
 
 interface ProfileCardProps {
   profile: VoiceProfileResponse;
@@ -88,9 +139,10 @@ export function ProfileCard({ profile, disabled }: ProfileCardProps) {
 
   return (
     <>
-      <Card
+      {/* biome-ignore lint/a11y/useSemanticElements: the pill contains its own buttons, so it can't be a <button> */}
+      <div
         className={cn(
-          'cursor-pointer transition-all flex flex-col h-[162px]',
+          'group relative flex items-center h-[76px] rounded-full border bg-card cursor-pointer transition-all overflow-hidden',
           disabled ? 'opacity-40 hover:opacity-60' : 'hover:shadow-md',
           isSelected && !disabled && 'ring-2 border-transparent ring-accent shadow-md',
         )}
@@ -100,61 +152,62 @@ export function ProfileCard({ profile, disabled }: ProfileCardProps) {
         aria-label={selectLabel}
         aria-pressed={isSelected}
         onKeyDown={handleKeyDown}
+        data-testid="persona-pill"
       >
-        <CardHeader className="p-3 pb-2">
-          <CardTitle className="text-base font-medium">
-            <span className="break-words">{profile.name}</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-3 pt-0 flex flex-col flex-1">
-          <p className="text-xs text-muted-foreground mb-1.5 line-clamp-2 leading-relaxed">
-            {profile.description || t('profiles.card.noDescription')}
-          </p>
-          <div className="mb-2 flex items-center gap-1.5">
-            <Badge variant="outline" className="text-xs h-5 px-1.5 text-muted-foreground">
+        <PersonaAvatar profile={profile} />
+
+        <div className="flex-1 min-w-0 pl-4 pr-2 py-2">
+          <div className="flex items-center gap-1.5">
+            <span className="text-base font-medium truncate min-w-0">{profile.name}</span>
+            <Badge
+              variant="outline"
+              className="text-[10px] h-4 px-1 text-muted-foreground shrink-0"
+            >
               {profile.language}
             </Badge>
             {profile.voice_type === 'preset' && (
-              <Badge variant="secondary" className="text-xs h-5 px-1.5">
+              <Badge variant="secondary" className="text-[10px] h-4 px-1 shrink-0">
                 {ENGINE_DISPLAY_NAMES[profile.preset_engine ?? ''] ?? profile.preset_engine}
               </Badge>
             )}
             {profile.voice_type === 'designed' && (
-              <Badge variant="secondary" className="text-xs h-5 px-1.5">
+              <Badge variant="secondary" className="text-[10px] h-4 px-1 shrink-0">
                 {t('profiles.card.designed')}
               </Badge>
             )}
             {profile.effects_chain && profile.effects_chain.length > 0 && (
-              <Sparkles className="h-3.5 w-3.5 text-accent fill-accent" />
+              <Sparkles className="h-3.5 w-3.5 text-accent fill-accent shrink-0" />
             )}
-            {profile.personality?.trim() && (
-              <Wand2 className="h-3.5 w-3.5 text-accent" />
-            )}
+            {profile.personality?.trim() && <Wand2 className="h-3.5 w-3.5 text-accent shrink-0" />}
           </div>
-          <div className="flex gap-0.5 justify-end items-end mt-auto">
-            <CircleButton
-              icon={Download}
-              onClick={handleExport}
-              disabled={exportProfile.isPending}
-              aria-label={t('profiles.card.export')}
-            />
-            <CircleButton
-              icon={Edit}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleEdit();
-              }}
-              aria-label={t('profiles.card.edit')}
-            />
-            <CircleButton
-              icon={Trash2}
-              onClick={handleDeleteClick}
-              disabled={deleteProfile.isPending}
-              aria-label={t('profiles.card.delete')}
-            />
-          </div>
-        </CardContent>
-      </Card>
+          <p className="text-xs text-muted-foreground truncate mt-0.5">
+            {profile.description || t('profiles.card.noDescription')}
+          </p>
+        </div>
+
+        <div className="hidden group-hover:flex group-focus-within:flex gap-0.5 items-center pr-5">
+          <CircleButton
+            icon={Download}
+            onClick={handleExport}
+            disabled={exportProfile.isPending}
+            aria-label={t('profiles.card.export')}
+          />
+          <CircleButton
+            icon={Edit}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleEdit();
+            }}
+            aria-label={t('profiles.card.edit')}
+          />
+          <CircleButton
+            icon={Trash2}
+            onClick={handleDeleteClick}
+            disabled={deleteProfile.isPending}
+            aria-label={t('profiles.card.delete')}
+          />
+        </div>
+      </div>
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent>
