@@ -60,6 +60,8 @@ export interface ProfileSampleResponse {
   reference_text: string;
   confirmed_by_user?: boolean;
   style?: SampleStyle | null;
+  /** "Use for cloning" switch; false leaves the sample out without deleting it. */
+  enabled?: boolean;
 }
 
 export interface EffectConfig {
@@ -404,6 +406,10 @@ export interface VoiceprintCheckResponse {
 export interface SampleConsistencyItem {
   sample_id: string;
   similarity: number | null;
+  /** Average similarity to the Persona's other samples (0-1). */
+  fit?: number | null;
+  /** The sample least like the others, when it stands apart. */
+  least_like_others?: boolean;
   verdict: 'match' | 'different' | 'mismatch' | 'new';
   confirmed_by_user: boolean;
 }

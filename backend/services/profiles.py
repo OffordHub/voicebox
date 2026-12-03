@@ -607,6 +607,7 @@ async def update_profile_sample(
     db: Session,
     *,
     style: str | None = None,
+    enabled: bool | None = None,
 ) -> ProfileSampleResponse | None:
     """
     Update a profile sample's reference text.
@@ -630,6 +631,8 @@ async def update_profile_sample(
         sample.reference_text = reference_text
     if style is not None:
         sample.style = _valid_style(style)
+    if enabled is not None:
+        sample.enabled = bool(enabled)
     db.commit()
     db.refresh(sample)
 
@@ -678,6 +681,7 @@ def _select_reference_samples(
                 fit=fit.get("similarity"),
                 verdict=fit.get("verdict"),
                 confirmed=bool(getattr(sample, "confirmed_by_user", False)),
+                enabled=getattr(sample, "enabled", True) is not False,
             ))
             by_id[sample.id] = sample
         if reference_mode is None:

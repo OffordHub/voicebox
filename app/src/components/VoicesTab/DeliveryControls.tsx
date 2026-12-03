@@ -15,6 +15,7 @@ const DEFAULTS: Required<DeliverySettings> = {
 
 const PRESETS: { key: string; values: DeliverySettings | null }[] = [
   { key: 'default', values: null },
+  { key: 'natural', values: { exaggeration: 0.45, cfg_weight: 0.5, temperature: 0.8 } },
   { key: 'animated', values: { exaggeration: 0.65, cfg_weight: 0.35, temperature: 0.85 } },
   { key: 'lively', values: { exaggeration: 0.85, cfg_weight: 0.3, temperature: 0.9 } },
   { key: 'calm', values: { exaggeration: 0.3, cfg_weight: 0.5, temperature: 0.7 } },

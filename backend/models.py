@@ -70,6 +70,7 @@ class ProfileSampleUpdate(BaseModel):
 
     reference_text: Optional[str] = Field(None, min_length=1, max_length=1000)
     style: Optional[str] = Field(None, pattern=SAMPLE_STYLE_PATTERN)
+    enabled: Optional[bool] = None
 
 
 class ProfileSampleResponse(BaseModel):
@@ -81,6 +82,7 @@ class ProfileSampleResponse(BaseModel):
     reference_text: str
     confirmed_by_user: bool = False
     style: Optional[str] = None
+    enabled: bool = True
 
     class Config:
         from_attributes = True
@@ -231,6 +233,8 @@ class VoiceprintCheckResponse(BaseModel):
 class SampleConsistencyItem(BaseModel):
     sample_id: str
     similarity: Optional[float] = None
+    fit: Optional[float] = None              # average similarity to the other samples
+    least_like_others: bool = False          # the odd one out
     verdict: str
     confirmed_by_user: bool = False
 

@@ -69,6 +69,8 @@ class ProfileSample(Base):
     confirmed_by_user = Column(Boolean, nullable=False, default=False)
     # Delivery style (natural, calm, excited, ... singing); see services/sample_selection.py
     style = Column(String, nullable=True)
+    # Left out of the cloning reference without deleting it ("Use for cloning" off)
+    enabled = Column(Boolean, nullable=False, default=True)
 
 
 class Generation(Base):

@@ -200,12 +200,14 @@ class ApiClient {
     sampleId: string,
     referenceText?: string,
     style?: string,
+    enabled?: boolean,
   ): Promise<ProfileSampleResponse> {
     return this.request<ProfileSampleResponse>(`/profiles/samples/${sampleId}`, {
       method: 'PUT',
       body: JSON.stringify({
         ...(referenceText !== undefined ? { reference_text: referenceText } : {}),
         ...(style !== undefined ? { style } : {}),
+        ...(enabled !== undefined ? { enabled } : {}),
       }),
     });
   }

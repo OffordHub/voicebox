@@ -61,6 +61,9 @@ OTHER_PROFILE_MARGIN = 0.05
 # aren't flagged as strangers; it must not make every child sound like her.
 # (Real case: a 12-year-old son's first sample was suggested as his sister.)
 SUGGEST_SIMILARITY = 0.86
+# A sample whose average fit sits this far below the others' is pointed out
+# as the odd one out in the sample list.
+LEAST_LIKE_GAP = 0.04
 
 Embedder = Callable[[np.ndarray, int], np.ndarray]
 
@@ -316,6 +319,15 @@ def sample_consistency(db: Session, profile_id: str) -> dict:
         # sample out doesn't loosen the bar it is measured against.
         others = vectors[:i] + vectors[i + 1:]
         th = thresholds_for(others)
-        rows.append({"sample_id": s.id, "similarity": round(score, 3),
+        # "Fit" shown to the user: average similarity to every other sample,
+        # which exposes an outlier better than its single closest neighbor.
+        fit = float(np.mean([similarity(vectors[i], o) for o in others]))
+        rows.append({"sample_id": s.id, "similarity": round(score, 3), "fit": round(fit, 3),
                      "verdict": verdict(score, th), "confirmed_by_user": bool(s.confirmed_by_user)})
+    # Point out the least consistent sample when it stands apart from the rest.
+    if len(rows) >= 3:
+        fits = [r["fit"] for r in rows]
+        lowest = min(rows, key=lambda r: r["fit"])
+        if lowest["fit"] <= float(np.median(fits)) - LEAST_LIKE_GAP:
+            lowest["least_like_others"] = True
     return {"available": True, "samples": rows}

@@ -183,3 +183,25 @@ def test_all_mode_is_capped():
     chosen = choose_samples(samples, None, "all")
     assert sum(c.duration for c in chosen) <= 90.0 + 20.0
     assert len(chosen) < 10
+
+
+def test_switched_off_samples_are_left_out():
+    samples = [s("a", "natural", fit=0.99), s("b", "natural", fit=0.8)]
+    samples[0].enabled = False
+    assert ids(choose_samples(samples, None, "all")) == ["b"]
+    samples[1].enabled = False  # all off: still clone from something
+    assert len(choose_samples(samples, None, "all")) == 2
+
+
+def test_odd_sample_out_is_dropped_when_enough_consistent_audio():
+    good = [s(f"g{i}", "natural", duration=12.0, fit=0.95) for i in range(2)]
+    odd = s("odd", "natural", duration=12.0, fit=0.7, verdict="different")
+    assert "odd" not in ids(choose_samples([*good, odd], None, "all"))
+    odd.confirmed = True  # the user said it's them: keep it
+    assert "odd" in ids(choose_samples([*good, odd], None, "all"))
+
+
+def test_odd_sample_kept_when_too_little_consistent_audio():
+    good = [s("g0", "natural", duration=8.0, fit=0.95)]
+    odd = s("odd", "natural", duration=12.0, fit=0.7, verdict="different")
+    assert "odd" in ids(choose_samples([*good, odd], None, "all"))

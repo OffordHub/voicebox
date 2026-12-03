@@ -289,6 +289,8 @@ def _migrate_profile_samples(engine, inspector, tables: set[str]) -> None:
         )
     if "style" not in columns:
         _add_column(engine, "profile_samples", "style VARCHAR", "style")
+    if "enabled" not in columns:
+        _add_column(engine, "profile_samples", "enabled BOOLEAN NOT NULL DEFAULT 1", "enabled")
 
 
 def _migrate_generation_settings(engine, inspector, tables: set[str]) -> None:

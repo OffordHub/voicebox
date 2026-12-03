@@ -382,7 +382,7 @@
     "editTranscription": "Edit transcription",
     "deleteSample": "Delete sample",
     "addSample": "Add Sample",
-    "note": "Tip: Add samples in different styles (calm, excited, silly…) and tag each one. Each line is cloned from the 1–2 samples that best match its style, so more samples make the voice better, not muddier.",
+    "note": "Tip: Every sample switched on is used for cloning, so one odd sample can pull the whole voice off. Check the Fit scores, and delete or switch off any sample that sounds unlike the rest. Tag samples by style (calm, excited, silly…) so styled lines use matching samples.",
     "deleteDialog": {
       "title": "Delete Sample",
       "description": "Are you sure you want to delete this audio sample? This action cannot be undone.",
@@ -403,7 +403,12 @@
       "updatedDescription": "Reference text has been updated successfully.",
       "updateFailed": "Update failed",
       "updateFailedFallback": "Failed to update sample"
-    }
+    },
+    "fit": "Fit {{pct}}%",
+    "fitTitle": "How closely this sample matches your other samples",
+    "leastLike": "Least like your other samples. Listen to it, then delete it or switch it off.",
+    "useForCloning": "Use for cloning",
+    "notUsed": "not used for cloning"
   },
   "profiles": {
     "card": {
@@ -1515,8 +1520,9 @@
       "default": "Default",
       "animated": "Animated",
       "lively": "Very lively",
-      "calm": "Calm"
+      "calm": "Calm",
+      "natural": "Natural"
     },
-    "hint": "Used by Chatterbox. If the voice sounds flat or down, raise Expressiveness; if words land too hard, lower Pacing."
+    "hint": "Used by Chatterbox. Flat or down? Raise Expressiveness. Words landing too hard, or a slightly robotic sound? Try Natural, or raise Pacing a little."
   }
 }

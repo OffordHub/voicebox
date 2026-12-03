@@ -284,9 +284,11 @@ async def update_profile_sample(
     db: Session = Depends(get_db),
 ):
     """Update a profile sample's reference text and/or style."""
-    if data.reference_text is None and data.style is None:
+    if data.reference_text is None and data.style is None and data.enabled is None:
         raise HTTPException(status_code=400, detail="Nothing to update")
-    sample = await profiles.update_profile_sample(sample_id, data.reference_text, db, style=data.style)
+    sample = await profiles.update_profile_sample(
+        sample_id, data.reference_text, db, style=data.style, enabled=data.enabled
+    )
     if not sample:
         raise HTTPException(status_code=404, detail="Sample not found")
     return sample

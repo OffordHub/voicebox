@@ -116,11 +116,13 @@ export function useUpdateSample() {
       sampleId,
       referenceText,
       style,
+      enabled,
     }: {
       sampleId: string;
       referenceText?: string;
       style?: string;
-    }) => apiClient.updateProfileSample(sampleId, referenceText, style),
+      enabled?: boolean;
+    }) => apiClient.updateProfileSample(sampleId, referenceText, style, enabled),
     onSuccess: (data) => {
       queryClient.invalidateQueries({
         queryKey: ['profiles', data.profile_id, 'samples'],

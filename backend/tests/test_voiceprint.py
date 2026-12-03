@@ -275,3 +275,23 @@ def test_new_persona_not_matched_to_a_varied_child_on_a_loose_fit(db, monkeypatc
     assert sim < voiceprint.SUGGEST_SIMILARITY
     r = voiceprint.check_against_profiles(db, vec, son.id)
     assert r["suggestion"] is None
+
+
+def test_fit_scores_point_out_the_odd_sample(db):
+    p = _profile(db, "Ryan", pitch=120, n=4)
+    d = config.get_profiles_dir() / p.id
+    path = d / "too_close.wav"
+    sf.write(path, _speaker_clip(175, seed=9), SR)  # a sample that sounds off
+    s = ProfileSample(profile_id=p.id, audio_path=config.to_storage_path(path), reference_text="hi")
+    db.add(s)
+    db.commit()
+    rows = {r["sample_id"]: r for r in voiceprint.sample_consistency(db, p.id)["samples"]}
+    assert rows[s.id]["least_like_others"] is True
+    assert all(r["fit"] > rows[s.id]["fit"] for sid, r in rows.items() if sid != s.id)
+    assert sum(1 for r in rows.values() if r.get("least_like_others")) == 1
+
+
+def test_no_odd_one_out_when_samples_agree(db):
+    p = _profile(db, "Ryan", pitch=120, n=4)
+    rows = voiceprint.sample_consistency(db, p.id)["samples"]
+    assert not any(r.get("least_like_others") for r in rows)

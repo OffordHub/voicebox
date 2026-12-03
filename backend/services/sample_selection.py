@@ -41,6 +41,7 @@ NON_SPEECH_STYLES = frozenset({"singing"})
 TARGET_SECONDS = 10.0     # enough reference audio for every engine (Chatterbox uses ~10 s)
 MIN_SECONDS = 6.0         # below this, borrow "natural" samples to fill in
 MAX_SAMPLES = 4
+MIN_CONSISTENT_SECONDS = 20.0  # enough matching audio to drop the odd ones out
 
 
 @dataclass
@@ -51,6 +52,7 @@ class SampleInfo:
     fit: float | None = None          # voiceprint similarity to the other samples
     verdict: str | None = None        # match | different | mismatch | new
     confirmed: bool = False
+    enabled: bool = True              # "Use for cloning" switch
 
 
 def normalize_style(style: str | None) -> str:
@@ -88,11 +90,22 @@ def choose_samples(
     mode = normalize_reference_mode(reference_mode)
     target, max_samples = REFERENCE_MODES[mode]
 
+    # Samples switched off with "Use for cloning" are left out (unless that's all of them).
+    samples = [s for s in samples if s.enabled] or list(samples)
+
     speech = [s for s in samples if normalize_style(s.style) not in NON_SPEECH_STYLES]
     pool = speech or list(samples)  # a Persona with only singing still works
 
     trusted = [s for s in pool if s.verdict != "mismatch" or s.confirmed]
     pool = trusted or pool
+
+    # Weight the consistent samples: when there's enough audio that clearly
+    # matches the rest, leave out samples that sound noticeably different
+    # (unless the user confirmed them). One odd sample pulls an "all samples"
+    # clone toward it; a real user's clone improved after deleting one.
+    consistent = [s for s in pool if s.verdict != "different" or s.confirmed]
+    if len(consistent) < len(pool) and sum(s.duration for s in consistent) >= MIN_CONSISTENT_SECONDS:
+        pool = consistent
 
     def by_fit(items: list[SampleInfo]) -> list[SampleInfo]:
         return sorted(items, key=lambda s: (s.fit if s.fit is not None else 0.0, s.duration), reverse=True)
