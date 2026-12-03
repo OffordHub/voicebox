@@ -1,5 +1,14 @@
 import { useNavigate } from '@tanstack/react-router';
-import { BookOpen, Download, Drama, Pencil, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import {
+  BookOpen,
+  Download,
+  Drama,
+  GripVertical,
+  Pencil,
+  Sparkles,
+  Trash2,
+  Wand2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +26,7 @@ import type { VoiceProfileResponse } from '@/lib/api/types';
 import { useDeleteProfile, useExportProfile } from '@/lib/hooks/useProfiles';
 import { cn } from '@/lib/utils/cn';
 import { CreateCharacterDialog } from './CreateCharacterDialog';
+import type { DragHandleProps } from './ProfileList';
 import { useServerStore } from '@/stores/serverStore';
 import { useUIStore } from '@/stores/uiStore';
 
@@ -81,9 +91,11 @@ function PersonaAvatar({ profile }: { profile: VoiceProfileResponse }) {
 interface ProfileCardProps {
   profile: VoiceProfileResponse;
   disabled?: boolean;
+  /** Drag-to-reorder handle props (main page). */
+  dragHandle?: DragHandleProps;
 }
 
-export function ProfileCard({ profile, disabled }: ProfileCardProps) {
+export function ProfileCard({ profile, disabled, dragHandle }: ProfileCardProps) {
   const { t } = useTranslation();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
@@ -233,6 +245,19 @@ export function ProfileCard({ profile, disabled }: ProfileCardProps) {
               aria-label={t('profiles.card.createCharacter', { name: profile.name })}
               title={t('profiles.card.createCharacter', { name: profile.name })}
             />
+          )}
+          {dragHandle && (
+            <button
+              type="button"
+              className="ml-1 cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground p-1 touch-none"
+              aria-label={t('profiles.card.reorder', { name: profile.name })}
+              title={t('profiles.card.reorder', { name: profile.name })}
+              onClick={(e) => e.stopPropagation()}
+              data-testid="persona-drag-handle"
+              {...dragHandle}
+            >
+              <GripVertical className="h-4 w-4" />
+            </button>
           )}
         </div>
       </div>

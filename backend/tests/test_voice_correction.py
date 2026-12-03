@@ -58,13 +58,18 @@ async def test_comparison_saves_corrections(compare_env, persona, db):  # noqa: 
     assert persona.default_engine is None  # manual comparison never changes the default
 
 
-async def test_auto_tune_sets_default_only_when_unset(compare_env, persona, db):  # noqa: F811
+async def test_auto_tune_only_suggests(compare_env, persona, db):  # noqa: F811
     job = likeness_compare.maybe_auto_tune(persona.id)
     assert job is not None
     assert job.auto is True
     assert all(t.seed == likeness_compare.DEFAULT_SEEDS[0] for t in job.takes)  # one take each
     for _, coro in compare_env:
         await coro
+    db.refresh(persona)
+    assert persona.default_engine is None  # never switched behind the user's back
+    tuning = voice_tuning.get(db, persona.id)
+    assert tuning["auto_tuned"]["engine"] == "qwen"
+    voice_tuning.use_suggestion(db, persona.id)
     db.refresh(persona)
     assert persona.default_engine == "qwen"
     assert not job.dir.exists()  # automatic runs clean up their audio
@@ -165,3 +170,52 @@ def test_character_voice_validation(db, persona):  # noqa: F811
     data = voice_tuning.read(clamped)["variant"]
     assert data["pitch_semitones"] == 8.0
     assert data["stretch"] == 1.4
+
+
+# ── delivery and ordering ───────────────────────────────────────────────────
+
+
+def test_delivery_is_clamped_and_overrides_engine_defaults():
+    from backend.backends.delivery import apply_delivery, clean_delivery
+
+    assert clean_delivery({"exaggeration": 5, "cfg_weight": "0.3", "bogus": 1}) == {
+        "exaggeration": 1.2, "cfg_weight": 0.3}
+    mlx_defaults = {"exaggeration": 0.1, "cfg_weight": 0.5, "temperature": 0.8, "repetition_penalty": 1.2}
+    params = apply_delivery(mlx_defaults, {"exaggeration": 0.65, "cfg_weight": 0.35})
+    assert params == {"exaggeration": 0.65, "cfg_weight": 0.35, "temperature": 0.8, "repetition_penalty": 1.2}
+    # Turbo only uses temperature; other keys are ignored rather than passed through.
+    assert apply_delivery({"temperature": 0.8}, {"exaggeration": 0.9, "temperature": 0.6}) == {"temperature": 0.6}
+
+
+async def test_delivery_travels_in_the_voice_prompt(db, persona, monkeypatch):  # noqa: F811
+    from backend.services import profiles
+
+    class Backend:
+        async def create_voice_prompt(self, path, text, use_cache=True):
+            return {"ref_audio": path, "ref_text": text}, False
+
+        async def combine_voice_prompts(self, paths, texts):
+            return np.zeros(24000, dtype=np.float32), " ".join(texts)
+
+    monkeypatch.setattr("backend.backends.get_tts_backend_for_engine", lambda engine: Backend())
+    prompt = await profiles.create_voice_prompt_for_profile(persona.id, db, use_cache=False, engine="chatterbox")
+    assert "delivery" not in prompt
+    voice_tuning.set_delivery(db, persona.id, {"exaggeration": 0.65, "cfg_weight": 0.35})
+    prompt = await profiles.create_voice_prompt_for_profile(persona.id, db, use_cache=False, engine="chatterbox")
+    assert prompt["delivery"] == {"exaggeration": 0.65, "cfg_weight": 0.35}
+    voice_tuning.set_delivery(db, persona.id, None)
+    prompt = await profiles.create_voice_prompt_for_profile(persona.id, db, use_cache=False, engine="chatterbox")
+    assert "delivery" not in prompt
+
+
+async def test_profiles_keep_the_users_order(db, persona):  # noqa: F811
+    from backend.database import VoiceProfile
+    from backend.services import profiles
+
+    for name in ("Sophia", "Son"):
+        db.add(VoiceProfile(name=name, language="en", voice_type="cloned"))
+    db.commit()
+    ids = {p.name: p.id for p in db.query(VoiceProfile).all()}
+    profiles.reorder_profiles(db, [ids["Son"], ids["Ryan"], ids["Sophia"]])
+    listed = [p.name for p in await profiles.list_profiles(db)]
+    assert listed == ["Son", "Ryan", "Sophia"]

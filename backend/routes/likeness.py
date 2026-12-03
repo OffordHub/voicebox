@@ -127,6 +127,7 @@ def _tuning_response(profile_id: str, data: dict) -> "models.VoiceTuningResponse
         running_auto=bool(job and job.auto and not job.to_dict()["finished"]),
         reference_mode=data.get("reference_mode") or "all",
         variant=data.get("variant"),
+        delivery=data.get("delivery") or None,
     )
 
 
@@ -156,6 +157,12 @@ async def update_voice_tuning(
             result = voice_tuning.set_auto_correct(db, profile_id, data.auto_correct)
         if data.reference_mode is not None:
             result = voice_tuning.set_reference_mode(db, profile_id, data.reference_mode)
+        if data.reset_delivery:
+            result = voice_tuning.set_delivery(db, profile_id, None)
+        elif data.delivery is not None:
+            result = voice_tuning.set_delivery(db, profile_id, data.delivery)
+        if data.use_suggestion:
+            result = voice_tuning.use_suggestion(db, profile_id)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except ValueError as e:
@@ -180,3 +187,12 @@ async def create_character_voice(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return await profiles.get_profile(child.id, db)
+
+
+@router.put("/profile-order")
+async def reorder_personas(data: models.ProfileOrderUpdate, db: Session = Depends(get_db)):
+    """Save the order Personas are listed in (drag to reorder on the main page)."""
+    from ..services import profiles
+
+    profiles.reorder_profiles(db, data.profile_ids)
+    return {"ok": True}

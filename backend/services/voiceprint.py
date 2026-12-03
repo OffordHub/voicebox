@@ -56,6 +56,11 @@ MIN_MISMATCH_SIMILARITY = 0.60   # never accept below this without asking, howev
 SINGLE_SAMPLE_SLACK = 0.04       # gentler with only one sample to compare against
 # Another Persona must beat the target by this much before we suggest it instead.
 OTHER_PROFILE_MARGIN = 0.05
+# Saying "this sounds like Sophia" needs a strong match on its own, whatever
+# Sophia's adaptive tolerance is. Her tolerance is widened so her many voices
+# aren't flagged as strangers; it must not make every child sound like her.
+# (Real case: a 12-year-old son's first sample was suggested as his sister.)
+SUGGEST_SIMILARITY = 0.86
 
 Embedder = Callable[[np.ndarray, int], np.ndarray]
 
@@ -284,11 +289,13 @@ def check_against_profiles(
     suggestion = None
     if others:
         best = others[0]
+        strong = best["similarity"] >= SUGGEST_SIMILARITY
         if target is None or target["similarity"] is None:
-            if best["verdict"] == "match":
+            if best["verdict"] == "match" and strong:
                 suggestion = best
         elif best["verdict"] != "mismatch" and \
-                best["similarity"] >= target["similarity"] + OTHER_PROFILE_MARGIN:
+                best["similarity"] >= target["similarity"] + OTHER_PROFILE_MARGIN and \
+                best["similarity"] >= MISMATCH_SIMILARITY:
             suggestion = best
     return {"available": True, "profile": target, "suggestion": suggestion, "matches": results}
 

@@ -15,6 +15,7 @@ from typing import ClassVar, List, Optional, Tuple
 import numpy as np
 
 from . import TTSBackend
+from .delivery import apply_delivery
 from .base import (
     is_model_cached,
     get_torch_device,
@@ -184,6 +185,9 @@ class ChatterboxTurboTTSBackend:
             logger.warning(f"Reference audio not found: {ref_audio}")
             ref_audio = None
 
+        # Turbo only takes the Variation (temperature) delivery setting.
+        params = apply_delivery({"temperature": 0.8}, voice_prompt.get("delivery"))
+
         def _generate_sync():
             import torch
 
@@ -196,7 +200,7 @@ class ChatterboxTurboTTSBackend:
                 wav = self.model.generate(
                     text,
                     audio_prompt_path=ref_audio,
-                    temperature=0.8,
+                    temperature=params["temperature"],
                     top_k=1000,
                     top_p=0.95,
                     repetition_penalty=1.2,

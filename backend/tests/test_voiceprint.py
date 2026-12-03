@@ -259,3 +259,19 @@ def test_real_family_calibration():
     assert voiceprint.verdict(0.66, single) == "mismatch"
     # However varied a Persona's own samples are, a family member's 0.66 is never a match.
     assert voiceprint.MIN_MISMATCH_SIMILARITY <= 0.66 < voiceprint.MATCH_SIMILARITY
+
+
+def test_new_persona_not_matched_to_a_varied_child_on_a_loose_fit(db, monkeypatch):
+    """A child Persona with a wide tolerance must not swallow another child's
+    first sample: suggesting an existing Persona needs a strong match."""
+    sophia = _profile(db, "Sophia", pitch=300, n=4)
+    son = VoiceProfile(name="Son", language="en", voice_type="cloned")
+    db.add(son)
+    db.commit()
+    # Sophia's adaptive bands are very wide (her many voices)...
+    monkeypatch.setattr(voiceprint, "thresholds_for", lambda vectors: voiceprint.Thresholds(0.5, 0.3, "high"))
+    vec = _vec(240)  # ...and the son's clip is only a loose fit to her.
+    sim = voiceprint.similarity(vec, voiceprint.sample_voiceprints(db, sophia.id)[0][1])
+    assert sim < voiceprint.SUGGEST_SIMILARITY
+    r = voiceprint.check_against_profiles(db, vec, son.id)
+    assert r["suggestion"] is None

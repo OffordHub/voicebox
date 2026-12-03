@@ -15,6 +15,7 @@ from typing import ClassVar, List, Optional, Tuple
 import numpy as np
 
 from . import TTSBackend
+from .delivery import apply_delivery
 from .base import (
     is_model_cached,
     get_torch_device,
@@ -198,8 +199,11 @@ class ChatterboxTTSBackend:
             logger.warning(f"Reference audio not found: {ref_audio}")
             ref_audio = None
 
-        # Merge language-specific defaults with global defaults
-        lang_defaults = self._LANG_DEFAULTS.get(language, self._GLOBAL_DEFAULTS)
+        # Merge language-specific defaults with global defaults, then the
+        # Persona's delivery settings (expressiveness / pacing / variation).
+        lang_defaults = apply_delivery(
+            self._LANG_DEFAULTS.get(language, self._GLOBAL_DEFAULTS), voice_prompt.get("delivery")
+        )
 
         def _generate_sync():
             import torch

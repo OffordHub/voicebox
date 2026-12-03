@@ -50,6 +50,8 @@ class VoiceProfileResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    sort_order: Optional[int] = None
+
     class Config:
         from_attributes = True
 
@@ -182,6 +184,11 @@ class VoiceTuningResponse(BaseModel):
     running_auto: bool = False
     reference_mode: str = "all"
     variant: Optional[dict] = None   # character voice: parent and pitch/speed offset
+    delivery: Optional[dict] = None  # expressiveness / pacing / variation, None = engine defaults
+
+
+class ProfileOrderUpdate(BaseModel):
+    profile_ids: list[str] = Field(..., max_length=1000)
 
 
 class VoiceVariantCreate(BaseModel):
@@ -196,6 +203,10 @@ class VoiceVariantCreate(BaseModel):
 class VoiceTuningUpdate(BaseModel):
     auto_correct: Optional[bool] = None
     reference_mode: Optional[str] = Field(None, pattern="^(all|extended|focused)$")
+    # Expressiveness / pacing / variation: {"exaggeration", "cfg_weight", "temperature"}
+    delivery: Optional[dict] = None
+    reset_delivery: bool = False
+    use_suggestion: bool = False
 
 
 class VoiceprintMatch(BaseModel):

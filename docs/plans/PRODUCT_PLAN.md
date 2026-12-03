@@ -421,3 +421,20 @@ Open issue: the user's clone still doesn't sound like him with any model or refe
 amount. Next steps: test untrimmed samples, then the video importer and a fine-tuning
 trial (20-60 min of his own speech).
 
+## 21. Delivery, safer auto-tune, Persona order (2026-12-03)
+
+User feedback: Chatterbox sounded "depressed" and over-punctuated (hitting "day"
+aggressively) next to his animated voice; the son's first sample was suggested as his
+sister; the son's story voice (default model) beat every compared model.
+
+- **Delivery** per Persona (Voice tuning): Expressiveness (Chatterbox `exaggeration`;
+  Voicebox's Mac default is 0.1, very flat), Pacing (`cfg_weight`), Variation
+  (`temperature`), with presets Default / Animated / Very lively / Calm. Passed to the
+  engine inside the voice prompt (`backend/backends/delivery.py`).
+- **Auto-tune only suggests** ("Suggested model: X. Use it"); it never switches models.
+- **Suggesting another Persona** needs a strong match (0.86) regardless of the target's
+  widened tolerance (`SUGGEST_SIMILARITY`).
+- **Drag to reorder** Personas on the main page (`profiles.sort_order`, PUT
+  /profile-order).
+- Next: delivery in auto-compare, Qwen sampling settings, and fine-tuning for real likeness.
+

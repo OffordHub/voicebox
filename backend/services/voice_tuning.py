@@ -68,6 +68,40 @@ def set_auto_correct(db: Session, profile_id: str, enabled: bool) -> dict:
     return data
 
 
+def use_suggestion(db: Session, profile_id: str) -> dict:
+    """Make the Likeness Lab's suggested model (and reference amount) the default."""
+    profile = db.query(DBVoiceProfile).filter_by(id=profile_id).first()
+    if profile is None:
+        raise LookupError("Profile not found")
+    data = read(profile)
+    suggestion = data.get("auto_tuned")
+    if not suggestion:
+        raise ValueError("No suggested model yet; run a comparison first")
+    from .profiles import validate_profile_engine
+
+    validate_profile_engine(profile, suggestion["engine"])
+    profile.default_engine = suggestion["engine"]
+    if suggestion.get("reference_mode"):
+        data["reference_mode"] = suggestion["reference_mode"]
+    data["auto_tuned"] = {**suggestion, "applied": True}
+    write(db, profile, data)
+    return data
+
+
+def set_delivery(db: Session, profile_id: str, delivery: dict | None) -> dict:
+    """Expressiveness / pacing / variation for this Persona; None resets to
+    the engine's defaults."""
+    from ..backends.delivery import clean_delivery
+
+    profile = db.query(DBVoiceProfile).filter_by(id=profile_id).first()
+    if profile is None:
+        raise LookupError("Profile not found")
+    data = read(profile)
+    data["delivery"] = clean_delivery(delivery) or None
+    write(db, profile, data)
+    return data
+
+
 def set_reference_mode(db: Session, profile_id: str, mode: str) -> dict:
     from .profiles import clear_profile_cache
     from .sample_selection import REFERENCE_MODES

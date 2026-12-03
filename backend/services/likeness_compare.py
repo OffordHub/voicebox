@@ -284,8 +284,11 @@ def _finalize(job: CompareJob) -> None:
               "score": best.score, "reference_mode": best.reference_mode}
     db = next(get_db())
     try:
+        # Only ever a suggestion: a real family found the default model they
+        # were already using sounded better than the top-scoring one, so the
+        # score must not switch models behind the user's back.
         data = voice_tuning.record_comparison(
-            db, job.profile_id, by_engine, winner=winner, set_default_if_unset=job.auto,
+            db, job.profile_id, by_engine, winner=winner, set_default_if_unset=False,
             reference_mode=best.reference_mode,
         )
         job.corrections = {

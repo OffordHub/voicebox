@@ -416,7 +416,8 @@
       "selectLabelSelected": "{{name}}, {{language}}. Selected as voice for generation.",
       "editVoice": "Edit {{name}}'s voice",
       "useInStory": "Use {{name}} in a story",
-      "createCharacter": "Create a character from {{name}}'s voice"
+      "createCharacter": "Create a character from {{name}}'s voice",
+      "reorder": "Drag to move {{name}}"
     },
     "list": {
       "errorLoading": "Error loading profiles: {{message}}",
@@ -1469,7 +1470,9 @@
       "extended": "~30 s",
       "focused": "best 10 s"
     },
-    "variant": "🎭 Character voice based on {{parent}}: pitch {{pitch}}, speed {{speed}}."
+    "variant": "🎭 Character voice based on {{parent}}: pitch {{pitch}}, speed {{speed}}.",
+    "suggested": "Suggested model: {{model}} ({{score}}%).",
+    "useSuggestion": "Use it"
   },
   "character": {
     "title": "Create a character from {{name}}'s voice",
@@ -1496,5 +1499,24 @@
     "create": "Create character",
     "created": "{{name}} created from {{parent}}'s voice",
     "failed": "Couldn't create the character"
+  },
+  "delivery": {
+    "title": "Delivery: how this voice performs",
+    "exaggeration": "Expressiveness",
+    "cfg_weight": "Pacing",
+    "temperature": "Variation",
+    "flat": "flat",
+    "animated": "animated",
+    "loose": "loose, conversational",
+    "deliberate": "deliberate, punctuated",
+    "steady": "steady",
+    "varied": "varied",
+    "presets": {
+      "default": "Default",
+      "animated": "Animated",
+      "lively": "Very lively",
+      "calm": "Calm"
+    },
+    "hint": "Used by Chatterbox. If the voice sounds flat or down, raise Expressiveness; if words land too hard, lower Pacing."
   }
 }

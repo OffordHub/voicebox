@@ -327,12 +327,27 @@ export interface VoiceCorrection {
 
 export interface VoiceTuning {
   auto_correct: boolean;
-  auto_tuned: { engine: string; model_size: string; label: string; score: number; ran_at: number } | null;
+  auto_tuned: {
+    engine: string;
+    model_size: string;
+    label: string;
+    score: number;
+    ran_at: number;
+    applied?: boolean;
+  } | null;
   corrections: Record<string, VoiceCorrection & { summary: string }>;
   running: boolean;
   running_auto: boolean;
   reference_mode: ReferenceMode;
   variant?: { parent_id: string; parent_name: string; pitch_semitones: number; stretch: number } | null;
+  delivery?: DeliverySettings | null;
+}
+
+/** Expressiveness / pacing / variation passed to the voice engine. */
+export interface DeliverySettings {
+  exaggeration?: number;
+  cfg_weight?: number;
+  temperature?: number;
 }
 
 export interface LikenessScore {

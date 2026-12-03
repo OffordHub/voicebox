@@ -59,6 +59,7 @@ import type {
   LikenessCompareJob,
   VoiceTuning,
   ReferenceMode,
+  DeliverySettings,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -529,6 +530,13 @@ class ApiClient {
     });
   }
 
+  async reorderProfiles(profileIds: string[]): Promise<{ ok: boolean }> {
+    return this.request('/profile-order', {
+      method: 'PUT',
+      body: JSON.stringify({ profile_ids: profileIds }),
+    });
+  }
+
   async createCharacterVoice(
     profileId: string,
     body: { name: string; pitch_semitones: number; speed: number; description?: string },
@@ -545,7 +553,13 @@ class ApiClient {
 
   async updateVoiceTuning(
     profileId: string,
-    body: { auto_correct?: boolean; reference_mode?: ReferenceMode },
+    body: {
+      auto_correct?: boolean;
+      reference_mode?: ReferenceMode;
+      delivery?: DeliverySettings;
+      reset_delivery?: boolean;
+      use_suggestion?: boolean;
+    },
   ): Promise<VoiceTuning> {
     return this.request<VoiceTuning>(`/profiles/${profileId}/tuning`, {
       method: 'PUT',

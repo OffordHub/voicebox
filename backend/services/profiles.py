@@ -67,6 +67,7 @@ def _profile_to_response(
         preset_voice_id=getattr(profile, "preset_voice_id", None),
         design_prompt=getattr(profile, "design_prompt", None),
         default_engine=getattr(profile, "default_engine", None),
+        sort_order=getattr(profile, "sort_order", None),
         personality=getattr(profile, "personality", None),
         generation_count=generation_count,
         sample_count=sample_count,
@@ -380,6 +381,15 @@ async def get_profile_samples(
     return [ProfileSampleResponse.model_validate(s) for s in samples]
 
 
+def reorder_profiles(db: Session, profile_ids: list[str]) -> None:
+    """Save the user's Persona order; profiles not listed keep their place after."""
+    rows = {p.id: p for p in db.query(DBVoiceProfile).filter(DBVoiceProfile.id.in_(profile_ids)).all()}
+    for position, pid in enumerate(profile_ids):
+        if pid in rows:
+            rows[pid].sort_order = position
+    db.commit()
+
+
 async def list_profiles(db: Session) -> list[VoiceProfileResponse]:
     """
     List all voice profiles with generation and sample counts.
@@ -390,7 +400,16 @@ async def list_profiles(db: Session) -> list[VoiceProfileResponse]:
     Returns:
         List of profiles
     """
-    profiles = db.query(DBVoiceProfile).order_by(DBVoiceProfile.created_at.desc()).all()
+    # The user's order first (drag to reorder), then the rest newest first.
+    profiles = (
+        db.query(DBVoiceProfile)
+        .order_by(
+            DBVoiceProfile.sort_order.is_(None),
+            DBVoiceProfile.sort_order,
+            DBVoiceProfile.created_at.desc(),
+        )
+        .all()
+    )
 
     if not profiles:
         return []
@@ -677,6 +696,32 @@ def _select_reference_samples(
 
 
 async def create_voice_prompt_for_profile(
+    profile_id: str,
+    db: Session,
+    use_cache: bool = True,
+    engine: str = "qwen",
+    style: str | None = None,
+    reference_mode: str | None = None,
+) -> dict:
+    """Voice prompt for *profile_id*, plus the Persona's delivery settings
+    (expressiveness / pacing / variation) under ``"delivery"`` when set."""
+    prompt = await _create_voice_prompt_for_profile(
+        profile_id, db, use_cache=use_cache, engine=engine, style=style, reference_mode=reference_mode
+    )
+    try:
+        from ..backends.delivery import clean_delivery
+        from . import voice_tuning
+
+        delivery = clean_delivery(voice_tuning.get(db, profile_id).get("delivery"))
+    except Exception:
+        logger.debug("Delivery settings unavailable", exc_info=True)
+        delivery = {}
+    if delivery and isinstance(prompt, dict):
+        prompt = {**prompt, "delivery": delivery}
+    return prompt
+
+
+async def _create_voice_prompt_for_profile(
     profile_id: str,
     db: Session,
     use_cache: bool = True,

@@ -45,6 +45,8 @@ class VoiceProfile(Base):
     personality = Column(Text, nullable=True)
     # Best-model choice and automatic voice corrections (JSON); services/voice_tuning.py
     voice_tuning = Column(Text, nullable=True)
+    # User-chosen position in the Persona list (NULL = after ordered ones, newest first)
+    sort_order = Column(Integer, nullable=True)
 
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))

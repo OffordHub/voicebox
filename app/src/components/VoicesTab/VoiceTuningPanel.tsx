@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { apiClient } from '@/lib/api/client';
+import { DeliveryControls } from './DeliveryControls';
 import type { ReferenceMode } from '@/lib/api/types';
 
 const ENGINE_LABELS: Record<string, string> = {
@@ -48,6 +49,13 @@ export function VoiceTuningPanel({
     mutationFn: (enabled: boolean) =>
       apiClient.updateVoiceTuning(profileId, { auto_correct: enabled }),
     onSuccess: (data) => queryClient.setQueryData(['voice-tuning', profileId], data),
+  });
+  const applySuggestion = useMutation({
+    mutationFn: () => apiClient.updateVoiceTuning(profileId, { use_suggestion: true }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['voice-tuning', profileId], data);
+      queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    },
   });
   const setMode = useMutation({
     mutationFn: (mode: ReferenceMode) =>
@@ -101,12 +109,25 @@ export function VoiceTuningPanel({
       {best ? (
         <p className="text-xs text-muted-foreground" data-testid="voice-tuning-best">
           <Trophy className="inline h-3.5 w-3.5 mr-1 text-emerald-600" />
-          {t('voiceTuning.best', { model: best.label, score: best.score })}
+          {t(best.applied ? 'voiceTuning.best' : 'voiceTuning.suggested', {
+            model: best.label,
+            score: best.score,
+          })}
           {defaultEngine === best.engine
             ? ` ${t('voiceTuning.isDefault')}`
             : defaultEngine
               ? ` ${t('voiceTuning.defaultIs', { model: ENGINE_LABELS[defaultEngine] ?? defaultEngine })}`
               : ''}
+          {defaultEngine !== best.engine && (
+            <button
+              type="button"
+              className="ml-1 underline text-foreground"
+              onClick={() => applySuggestion.mutate()}
+              data-testid="use-suggestion"
+            >
+              {t('voiceTuning.useSuggestion')}
+            </button>
+          )}
         </p>
       ) : (
         !tuning?.running_auto && (
@@ -133,6 +154,8 @@ export function VoiceTuningPanel({
         </Select>
         <p className="text-[11px] text-muted-foreground">{t('voiceTuning.referenceHint')}</p>
       </div>
+
+      <DeliveryControls profileId={profileId} delivery={tuning?.delivery} />
 
       {corrections.length > 0 && (
         <div className="space-y-1.5">
