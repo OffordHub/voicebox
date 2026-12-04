@@ -356,6 +356,7 @@ export function FloatingGenerateBox({
                           ) : (
                             <Textarea
                               {...field}
+                              data-testid="generate-text"
                               ref={(node: HTMLTextAreaElement | null) => {
                                 textareaRef.current = node;
                                 if (typeof field.ref === 'function') {

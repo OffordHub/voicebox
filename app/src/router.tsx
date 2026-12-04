@@ -7,6 +7,7 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { AppFrame } from '@/components/AppFrame/AppFrame';
+import { TopBar } from '@/components/AppFrame/TopBar';
 import { CapturesTab } from '@/components/CapturesTab/CapturesTab';
 import { EffectsTab } from '@/components/EffectsTab/EffectsTab';
 import { MainEditor } from '@/components/MainEditor/MainEditor';
@@ -48,7 +49,10 @@ function RootLayout() {
 
         <main className="flex-1 ml-20 overflow-hidden flex flex-col">
           <div className="container mx-auto px-8 max-w-[1800px] h-full overflow-hidden flex flex-col">
-            <Outlet />
+            <TopBar />
+            <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+              <Outlet />
+            </div>
           </div>
         </main>
       </div>
