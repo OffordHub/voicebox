@@ -363,6 +363,9 @@ class SamplePrepareResponse(BaseModel):
     end_seconds: float
     trimmed: bool
     notes: list[str] = []
+    noise_reduced: bool = False
+    # How far the speech sits above the background noise (dB); None if unmeasurable.
+    snr_db: Optional[float] = None
 
 
 class TranscriptionResponse(BaseModel):

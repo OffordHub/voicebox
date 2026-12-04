@@ -173,6 +173,7 @@ async def prepare_sample(
     model: str | None = Form(None),
     transcribe_audio: bool = Form(True, alias="transcribe"),
     keep_natural: bool = Form(True),
+    clean_noise: str = Form("auto"),
 ):
     """Trim a voice sample to its cleanest 8-20 s, cut only at pauses, and
     transcribe exactly what was kept.
@@ -209,9 +210,21 @@ async def prepare_sample(
         if peak > 0.95:
             audio = audio * (0.95 / peak)
 
+        # Steady background noise (fan, hiss, hum) gets cloned with the
+        # voice, so turn it down first: automatically when it's noticeable,
+        # always with clean_noise=on, never with clean_noise=off.
+        from ..utils.denoise import measure_noise, reduce_noise, should_clean
+
+        level = await asyncio.to_thread(measure_noise, audio, sr)
+        noise_reduced = clean_noise == "on" or (clean_noise == "auto" and should_clean(level))
+        if noise_reduced:
+            audio = await asyncio.to_thread(reduce_noise, audio, sr)
+
         prepared = await asyncio.to_thread(
             prepare_reference_sample, audio, sr, keep_natural=keep_natural
         )
+        if noise_reduced:
+            prepared.notes.append("Turned down steady background noise (hiss, hum, fan).")
         # Transcribe the window as recorded (room tone intact), not the padded
         # copy: Whisper loops on stretches of pure digital silence.
         await asyncio.to_thread(
@@ -251,6 +264,8 @@ async def prepare_sample(
             end_seconds=prepared.end_seconds,
             trimmed=prepared.trimmed,
             notes=prepared.notes,
+            noise_reduced=noise_reduced,
+            snr_db=level.snr_db,
         )
     finally:
         Path(tmp_path).unlink(missing_ok=True)

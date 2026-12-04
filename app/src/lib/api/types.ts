@@ -430,6 +430,8 @@ export interface SamplePrepareResponse {
   end_seconds: number;
   trimmed: boolean;
   notes: string[];
+  noise_reduced?: boolean;
+  snr_db?: number | null;
 }
 
 export interface TextNormalizeResponse {
