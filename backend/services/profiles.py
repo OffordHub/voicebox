@@ -67,6 +67,7 @@ def _profile_to_response(
         preset_voice_id=getattr(profile, "preset_voice_id", None),
         design_prompt=getattr(profile, "design_prompt", None),
         default_engine=getattr(profile, "default_engine", None),
+        sort_order=getattr(profile, "sort_order", None),
         personality=getattr(profile, "personality", None),
         generation_count=generation_count,
         sample_count=sample_count,
@@ -241,6 +242,9 @@ async def add_profile_sample(
     audio_path: str,
     reference_text: str,
     db: Session,
+    *,
+    confirmed_by_user: bool = False,
+    style: str | None = None,
 ) -> ProfileSampleResponse:
     """
     Add a sample to a voice profile.
@@ -279,7 +283,19 @@ async def add_profile_sample(
         profile_id=profile_id,
         audio_path=config.to_storage_path(dest_path),
         reference_text=reference_text,
+        confirmed_by_user=confirmed_by_user,
+        style=_valid_style(style),
     )
+
+    # Voiceprint for same-speaker checks; best effort, never blocks the save.
+    try:
+        from . import voiceprint
+
+        if await asyncio.to_thread(voiceprint.is_available):
+            vec = await asyncio.to_thread(voiceprint.embed_audio, audio, sr)
+            voiceprint.store_sample_voiceprint(db_sample, vec)
+    except Exception:
+        logger.exception("Could not compute voiceprint for new sample")
 
     db.add(db_sample)
 
@@ -291,6 +307,16 @@ async def add_profile_sample(
     # Invalidate combined audio cache for this profile
     # Since a new sample was added, any cached combined audio is now stale
     clear_profile_cache(profile_id)
+
+    # First sample of a new Persona: find its best voice model in the
+    # background (Likeness Lab auto-tune). Never blocks or fails the save.
+    try:
+        if db.query(DBProfileSample).filter_by(profile_id=profile_id).count() == 1:
+            from . import likeness_compare
+
+            likeness_compare.maybe_auto_tune(profile_id)
+    except Exception:
+        logger.debug("Auto-tune not started", exc_info=True)
 
     return ProfileSampleResponse.model_validate(db_sample)
 
@@ -355,6 +381,15 @@ async def get_profile_samples(
     return [ProfileSampleResponse.model_validate(s) for s in samples]
 
 
+def reorder_profiles(db: Session, profile_ids: list[str]) -> None:
+    """Save the user's Persona order; profiles not listed keep their place after."""
+    rows = {p.id: p for p in db.query(DBVoiceProfile).filter(DBVoiceProfile.id.in_(profile_ids)).all()}
+    for position, pid in enumerate(profile_ids):
+        if pid in rows:
+            rows[pid].sort_order = position
+    db.commit()
+
+
 async def list_profiles(db: Session) -> list[VoiceProfileResponse]:
     """
     List all voice profiles with generation and sample counts.
@@ -365,7 +400,16 @@ async def list_profiles(db: Session) -> list[VoiceProfileResponse]:
     Returns:
         List of profiles
     """
-    profiles = db.query(DBVoiceProfile).order_by(DBVoiceProfile.created_at.desc()).all()
+    # The user's order first (drag to reorder), then the rest newest first.
+    profiles = (
+        db.query(DBVoiceProfile)
+        .order_by(
+            DBVoiceProfile.sort_order.is_(None),
+            DBVoiceProfile.sort_order,
+            DBVoiceProfile.created_at.desc(),
+        )
+        .all()
+    )
 
     if not profiles:
         return []
@@ -545,10 +589,25 @@ async def delete_profile_sample(
     return True
 
 
+def _valid_style(style: str | None) -> str | None:
+    """Known style names only; anything else is stored as untagged (natural)."""
+    if not style:
+        return None
+    from .sample_selection import STYLES
+
+    style = style.strip().lower()
+    if style not in STYLES:
+        raise ValueError(f"Unknown style '{style}'. Use one of: {', '.join(STYLES)}")
+    return style
+
+
 async def update_profile_sample(
     sample_id: str,
-    reference_text: str,
+    reference_text: str | None,
     db: Session,
+    *,
+    style: str | None = None,
+    enabled: bool | None = None,
 ) -> ProfileSampleResponse | None:
     """
     Update a profile sample's reference text.
@@ -568,7 +627,12 @@ async def update_profile_sample(
     # Store profile_id before updating
     profile_id = sample.profile_id
 
-    sample.reference_text = reference_text
+    if reference_text is not None:
+        sample.reference_text = reference_text
+    if style is not None:
+        sample.style = _valid_style(style)
+    if enabled is not None:
+        sample.enabled = bool(enabled)
     db.commit()
     db.refresh(sample)
 
@@ -579,16 +643,101 @@ async def update_profile_sample(
     return ProfileSampleResponse.model_validate(sample)
 
 
+def _select_reference_samples(
+    db: Session, profile_id: str, samples: list, style: str | None, reference_mode: str | None = None
+) -> list:
+    """Choose which samples to clone from: matching style, best voiceprint fit,
+    as much audio as the Persona's reference amount allows (all / extended /
+    focused), never singing. Falls back to all samples on error."""
+    if len(samples) <= 1:
+        return samples
+    try:
+        import soundfile as sf
+
+        from .sample_selection import SampleInfo, choose_samples
+
+        fits: dict[str, dict] = {}
+        try:
+            from . import voiceprint
+
+            if voiceprint.is_available():
+                for row in voiceprint.sample_consistency(db, profile_id)["samples"]:
+                    fits[row["sample_id"]] = row
+        except Exception:
+            logger.debug("Voiceprint fit unavailable for sample selection", exc_info=True)
+
+        infos, by_id = [], {}
+        for sample in samples:
+            path = config.resolve_storage_path(sample.audio_path)
+            try:
+                duration = float(sf.info(str(path)).duration) if path else 0.0
+            except Exception:
+                duration = 0.0
+            fit = fits.get(sample.id, {})
+            infos.append(SampleInfo(
+                id=sample.id,
+                style=getattr(sample, "style", None),
+                duration=duration,
+                fit=fit.get("similarity"),
+                verdict=fit.get("verdict"),
+                confirmed=bool(getattr(sample, "confirmed_by_user", False)),
+                enabled=getattr(sample, "enabled", True) is not False,
+            ))
+            by_id[sample.id] = sample
+        if reference_mode is None:
+            from . import voice_tuning
+
+            reference_mode = voice_tuning.get(db, profile_id).get("reference_mode")
+        chosen = [by_id[c.id] for c in choose_samples(infos, style, reference_mode)]
+        logger.info(
+            "Cloning profile %s (style=%s, reference=%s) from %d of %d samples",
+            profile_id, style or "natural", reference_mode, len(chosen), len(samples),
+        )
+        return chosen or samples
+    except Exception:
+        logger.exception("Sample selection failed; using all samples")
+        return samples
+
+
 async def create_voice_prompt_for_profile(
     profile_id: str,
     db: Session,
     use_cache: bool = True,
     engine: str = "qwen",
+    style: str | None = None,
+    reference_mode: str | None = None,
+) -> dict:
+    """Voice prompt for *profile_id*, plus the Persona's delivery settings
+    (expressiveness / pacing / variation) under ``"delivery"`` when set."""
+    prompt = await _create_voice_prompt_for_profile(
+        profile_id, db, use_cache=use_cache, engine=engine, style=style, reference_mode=reference_mode
+    )
+    try:
+        from ..backends.delivery import clean_delivery
+        from . import voice_tuning
+
+        delivery = clean_delivery(voice_tuning.get(db, profile_id).get("delivery"))
+    except Exception:
+        logger.debug("Delivery settings unavailable", exc_info=True)
+        delivery = {}
+    if delivery and isinstance(prompt, dict):
+        prompt = {**prompt, "delivery": delivery}
+    return prompt
+
+
+async def _create_voice_prompt_for_profile(
+    profile_id: str,
+    db: Session,
+    use_cache: bool = True,
+    engine: str = "qwen",
+    style: str | None = None,
+    reference_mode: str | None = None,
 ) -> dict:
     """
     Create a voice prompt from a profile.
 
-    For cloned profiles: combines all audio samples into a voice prompt.
+    For cloned profiles: picks the samples that fit *style* best (see
+    services/sample_selection.py) and combines them into a voice prompt.
     For preset profiles: returns the engine-specific preset voice reference.
     For designed profiles: returns the text design prompt.
 
@@ -641,6 +790,8 @@ async def create_voice_prompt_for_profile(
 
     if not samples:
         raise ValueError(f"No samples found for profile {profile_id}")
+
+    samples = _select_reference_samples(db, profile_id, samples, style, reference_mode)
 
     tts_model = get_tts_backend_for_engine(engine)
 

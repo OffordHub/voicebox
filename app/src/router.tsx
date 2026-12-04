@@ -1,3 +1,4 @@
+import { HistoryPage } from '@/components/History/HistoryPage';
 import {
   createRootRoute,
   createRoute,
@@ -6,6 +7,7 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { AppFrame } from '@/components/AppFrame/AppFrame';
+import { TopBar } from '@/components/AppFrame/TopBar';
 import { CapturesTab } from '@/components/CapturesTab/CapturesTab';
 import { EffectsTab } from '@/components/EffectsTab/EffectsTab';
 import { MainEditor } from '@/components/MainEditor/MainEditor';
@@ -22,6 +24,7 @@ import { MCPPage } from '@/components/ServerTab/MCPPage';
 import { SettingsLayout } from '@/components/ServerTab/ServerTab';
 import { Sidebar } from '@/components/Sidebar';
 import { StoriesTab } from '@/components/StoriesTab/StoriesTab';
+import { TranslatePage } from '@/components/Translate/TranslatePage';
 import { Toaster } from '@/components/ui/toaster';
 import { VoicesTab } from '@/components/VoicesTab/VoicesTab';
 import { useGenerationProgress } from '@/lib/hooks/useGenerationProgress';
@@ -46,7 +49,10 @@ function RootLayout() {
 
         <main className="flex-1 ml-20 overflow-hidden flex flex-col">
           <div className="container mx-auto px-8 max-w-[1800px] h-full overflow-hidden flex flex-col">
-            <Outlet />
+            <TopBar />
+            <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+              <Outlet />
+            </div>
           </div>
         </main>
       </div>
@@ -106,6 +112,20 @@ const storiesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/stories',
   component: StoriesTab,
+});
+
+// History route (generated clips, moved off the main page)
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history',
+  component: HistoryPage,
+});
+
+// Translate / Dub route
+const translateRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/translate',
+  component: TranslatePage,
 });
 
 // Voices route
@@ -205,6 +225,8 @@ const serverRedirectRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   storiesRoute,
+  historyRoute,
+  translateRoute,
   capturesRoute,
   voicesRoute,
   effectsRoute,

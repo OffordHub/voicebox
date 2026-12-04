@@ -50,6 +50,19 @@ import type {
   CaptureSource,
   GenerationSettings,
   GenerationSettingsUpdate,
+  TextNormalizeResponse,
+  SamplePrepareResponse,
+  SampleConsistencyResponse,
+  VoiceprintCheckResponse,
+  LikenessResponse,
+  LikenessModelOption,
+  LikenessCompareJob,
+  DubJob,
+  DubLanguages,
+  DubUpdate,
+  VoiceTuning,
+  ReferenceMode,
+  DeliverySettings,
   MCPClientBinding,
   MCPClientBindingListResponse,
   MCPClientBindingUpsert,
@@ -151,11 +164,15 @@ class ApiClient {
     profileId: string,
     file: File,
     referenceText: string,
+    confirmedByUser = false,
+    style?: string,
   ): Promise<ProfileSampleResponse> {
     const url = `${this.getBaseUrl()}/profiles/${profileId}/samples`;
     const formData = new FormData();
     formData.append('file', file);
     formData.append('reference_text', referenceText);
+    if (confirmedByUser) formData.append('confirmed_by_user', 'true');
+    if (style && style !== 'natural') formData.append('style', style);
 
     const response = await fetch(url, {
       method: 'POST',
@@ -184,11 +201,17 @@ class ApiClient {
 
   async updateProfileSample(
     sampleId: string,
-    referenceText: string,
+    referenceText?: string,
+    style?: string,
+    enabled?: boolean,
   ): Promise<ProfileSampleResponse> {
     return this.request<ProfileSampleResponse>(`/profiles/samples/${sampleId}`, {
       method: 'PUT',
-      body: JSON.stringify({ reference_text: referenceText }),
+      body: JSON.stringify({
+        ...(referenceText !== undefined ? { reference_text: referenceText } : {}),
+        ...(style !== undefined ? { style } : {}),
+        ...(enabled !== undefined ? { enabled } : {}),
+      }),
     });
   }
 
@@ -509,6 +532,179 @@ class ApiClient {
     return this.request<CaptureSettings>('/settings/captures', {
       method: 'PUT',
       body: JSON.stringify(patch),
+    });
+  }
+
+  async reorderProfiles(profileIds: string[]): Promise<{ ok: boolean }> {
+    return this.request('/profile-order', {
+      method: 'PUT',
+      body: JSON.stringify({ profile_ids: profileIds }),
+    });
+  }
+
+  async createCharacterVoice(
+    profileId: string,
+    body: { name: string; pitch_semitones: number; speed: number; description?: string },
+  ): Promise<VoiceProfileResponse> {
+    return this.request<VoiceProfileResponse>(`/profiles/${profileId}/variants`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async getVoiceTuning(profileId: string): Promise<VoiceTuning> {
+    return this.request<VoiceTuning>(`/profiles/${profileId}/tuning`);
+  }
+
+  async updateVoiceTuning(
+    profileId: string,
+    body: {
+      auto_correct?: boolean;
+      reference_mode?: ReferenceMode;
+      delivery?: DeliverySettings;
+      reset_delivery?: boolean;
+      use_suggestion?: boolean;
+    },
+  ): Promise<VoiceTuning> {
+    return this.request<VoiceTuning>(`/profiles/${profileId}/tuning`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async listLikenessModels(): Promise<LikenessModelOption[]> {
+    return this.request<LikenessModelOption[]>('/likeness/models');
+  }
+
+  async startLikenessCompare(
+    profileId: string,
+    body: {
+      text?: string;
+      style?: string;
+      models?: string[];
+      takes_per_model?: number;
+      reference_modes?: ReferenceMode[];
+      benchmark_generation_id?: string;
+    },
+  ): Promise<LikenessCompareJob> {
+    return this.request<LikenessCompareJob>(`/profiles/${profileId}/likeness/compare`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async getLikenessCompare(jobId: string): Promise<LikenessCompareJob> {
+    return this.request<LikenessCompareJob>(`/likeness/compare/${jobId}`);
+  }
+
+  likenessCompareAudioUrl(jobId: string, index: number): string {
+    return `${this.getBaseUrl()}/likeness/compare/${jobId}/${index}/audio`;
+  }
+
+  async applyLikenessWinner(
+    jobId: string,
+    index: number,
+  ): Promise<{ profile_id: string; default_engine: string; model_size: string; reference_mode: string }> {
+    return this.request(`/likeness/compare/${jobId}/${index}/apply`, { method: 'POST' });
+  }
+
+  async deleteLikenessCompare(jobId: string): Promise<{ deleted: string }> {
+    return this.request(`/likeness/compare/${jobId}`, { method: 'DELETE' });
+  }
+
+  // Translate / Dub
+  async getDubLanguages(): Promise<DubLanguages> {
+    return this.request<DubLanguages>('/dubs/languages');
+  }
+
+  async listDubs(): Promise<DubJob[]> {
+    return this.request<DubJob[]>('/dubs');
+  }
+
+  async getDub(id: string): Promise<DubJob> {
+    return this.request<DubJob>(`/dubs/${id}`);
+  }
+
+  async createDub(file: File, targetLanguage: string, sourceLanguage?: string): Promise<DubJob> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('target_language', targetLanguage);
+    if (sourceLanguage) formData.append('source_language', sourceLanguage);
+    const response = await fetch(`${this.getBaseUrl()}/dubs`, { method: 'POST', body: formData });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: response.statusText }));
+      throw new Error(formatErrorDetail(error.detail, `Upload failed (${response.status})`));
+    }
+    return response.json();
+  }
+
+  async updateDub(id: string, data: DubUpdate): Promise<DubJob> {
+    return this.request<DubJob>(`/dubs/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  }
+
+  async synthesizeDub(id: string, engine: string | null, originalVolume: number): Promise<DubJob> {
+    return this.request<DubJob>(`/dubs/${id}/synthesize`, {
+      method: 'POST',
+      body: JSON.stringify({ engine, original_volume: originalVolume }),
+    });
+  }
+
+  async deleteDub(id: string): Promise<{ deleted: string }> {
+    return this.request(`/dubs/${id}`, { method: 'DELETE' });
+  }
+
+  dubClipUrl(id: string, index: number, kind: 'dub' | 'src', version = 0): string {
+    return `${this.getBaseUrl()}/dubs/${id}/clips/${index}?kind=${kind}&v=${version}`;
+  }
+
+  dubDownloadUrl(id: string, kind: string): string {
+    return `${this.getBaseUrl()}/dubs/${id}/download/${kind}`;
+  }
+
+  async getLikeness(generationId: string): Promise<LikenessResponse> {
+    return this.request<LikenessResponse>(`/history/${generationId}/likeness`);
+  }
+
+  async checkVoiceprint(file: File, profileId?: string): Promise<VoiceprintCheckResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (profileId) formData.append('profile_id', profileId);
+    const response = await fetch(`${this.getBaseUrl()}/voiceprint/check`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!response.ok) throw new Error(`Voice check failed (${response.status})`);
+    return response.json();
+  }
+
+  async getSampleConsistency(profileId: string): Promise<SampleConsistencyResponse> {
+    return this.request<SampleConsistencyResponse>(`/profiles/${profileId}/samples/consistency`);
+  }
+
+  async prepareSample(
+    file: File,
+    language?: string,
+    keepNatural = true,
+  ): Promise<SamplePrepareResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (language) formData.append('language', language);
+    formData.append('keep_natural', keepNatural ? 'true' : 'false');
+    const response = await fetch(`${this.getBaseUrl()}/samples/prepare`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null);
+      throw new Error(detail?.detail ?? `Sample preparation failed (${response.status})`);
+    }
+    return response.json();
+  }
+
+  async normalizeText(text: string, language = 'en'): Promise<TextNormalizeResponse> {
+    return this.request<TextNormalizeResponse>('/text/normalize', {
+      method: 'POST',
+      body: JSON.stringify({ text, language }),
     });
   }
 

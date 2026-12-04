@@ -26,11 +26,21 @@ import { useAudioPlayer } from '@/lib/hooks/useAudioPlayer';
 import { useAudioRecording } from '@/lib/hooks/useAudioRecording';
 import { useAddSample, useProfile } from '@/lib/hooks/useProfiles';
 import { useSystemAudioCapture } from '@/lib/hooks/useSystemAudioCapture';
+import { useSamplePreparation } from '@/lib/hooks/useSamplePreparation';
 import { useTranscription } from '@/lib/hooks/useTranscription';
 import { usePlatform } from '@/platform/PlatformContext';
+import { useUIStore } from '@/stores/uiStore';
+import { apiClient } from '@/lib/api/client';
+import type { VoiceprintMatch } from '@/lib/api/types';
+import { useTranslation } from 'react-i18next';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
 import { AudioSampleUpload } from './AudioSampleUpload';
+import { KeepNaturalToggle } from './KeepNaturalToggle';
+import { SamplePrepNotice } from './SamplePrepNotice';
+import { SampleStylePicker } from './SampleStylePicker';
+import { VoiceMismatchDialog } from './VoiceMismatchDialog';
+import type { SampleStyle } from '@/lib/constants/sampleStyles';
 
 const sampleSchema = z.object({
   file: z.instanceof(File, { message: 'Please select an audio file' }),
@@ -52,6 +62,18 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   const platform = usePlatform();
   const addSample = useAddSample();
   const transcribe = useTranscription();
+  const { t } = useTranslation();
+  const samplePrep = useSamplePreparation();
+  const [style, setStyle] = useState<SampleStyle>('natural');
+  const [mismatch, setMismatch] = useState<{
+    data: SampleFormValues;
+    suggestion: VoiceprintMatch | null;
+    target: VoiceprintMatch | null;
+    matches: VoiceprintMatch[];
+  } | null>(null);
+  const setProfileFormDraft = useUIStore((state) => state.setProfileFormDraft);
+  const setProfileDialogOpen = useUIStore((state) => state.setProfileDialogOpen);
+  const setEditingProfileId = useUIStore((state) => state.setEditingProfileId);
   const { data: profile } = useProfile(profileId);
   const { toast } = useToast();
   const [mode, setMode] = useState<'upload' | 'record' | 'system'>('upload');
@@ -74,7 +96,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
     stopRecording,
     cancelRecording,
   } = useAudioRecording({
-    maxDurationSeconds: 29,
+    maxDurationSeconds: 45,
     onRecordingComplete: (blob, recordedDuration) => {
       // Convert blob to File object
       const file = new File([blob], `recording-${Date.now()}.webm`, {
@@ -84,7 +106,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
       if (recordedDuration !== undefined) {
         file.recordedDuration = recordedDuration;
       }
-      form.setValue('file', file, { shouldValidate: true });
+      void acceptSampleFile(file);
       toast({
         title: 'Recording complete',
         description: 'Audio has been recorded successfully.',
@@ -101,7 +123,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
     stopRecording: stopSystemRecording,
     cancelRecording: cancelSystemRecording,
   } = useSystemAudioCapture({
-    maxDurationSeconds: 29,
+    maxDurationSeconds: 45,
     onRecordingComplete: (blob, recordedDuration) => {
       // Convert blob to File object
       const file = new File([blob], `system-audio-${Date.now()}.wav`, {
@@ -111,7 +133,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
       if (recordedDuration !== undefined) {
         file.recordedDuration = recordedDuration;
       }
-      form.setValue('file', file, { shouldValidate: true });
+      void acceptSampleFile(file);
       toast({
         title: 'System audio captured',
         description: 'Audio has been captured successfully.',
@@ -141,6 +163,20 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
     }
   }, [systemRecordingError, toast]);
 
+  // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
+  async function acceptSampleFile(file: File, natural: boolean = samplePrep.keepNatural) {
+    const prepared = await samplePrep.prepare(file, profile?.language, (text) => {
+      // Transcript arrived after the Whisper model finished downloading.
+      if (!form.getValues('referenceText')?.trim()) {
+        form.setValue('referenceText', text, { shouldValidate: true });
+      }
+    }, natural);
+    form.setValue('file', prepared ? prepared.file : file, { shouldValidate: true });
+    if (prepared?.transcript) {
+      form.setValue('referenceText', prepared.transcript, { shouldValidate: true });
+    }
+  }
+
   async function handleTranscribe() {
     const file = form.getValues('file');
     if (!file) {
@@ -167,18 +203,46 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   }
 
   async function onSubmit(data: SampleFormValues) {
+    // Does this sound like the Persona? Unless it clearly does, and no other
+    // Persona fits better, ask where it belongs before saving.
+    const check = await apiClient.checkVoiceprint(data.file, profileId).catch(() => null);
+    const verdict = check?.available ? check.profile?.verdict : undefined;
+    if (check?.available && (verdict === 'mismatch' || verdict === 'different' || check.suggestion)) {
+      setMismatch({
+        data,
+        suggestion: check.suggestion,
+        target: check.profile,
+        matches: check.matches,
+      });
+      return;
+    }
+    await saveSample(profileId, data, { confirmed: false });
+  }
+
+  async function saveSample(
+    targetProfileId: string,
+    data: SampleFormValues,
+    opts: { confirmed: boolean; different?: boolean; targetName?: string },
+  ) {
     try {
       await addSample.mutateAsync({
-        profileId,
+        profileId: targetProfileId,
         file: data.file,
         referenceText: data.referenceText,
+        confirmedByUser: opts.confirmed,
+        style,
       });
 
       toast({
-        title: 'Sample added',
-        description: 'Audio sample has been added successfully.',
+        title: opts.targetName
+          ? t('voiceCheck.addedTo', { name: opts.targetName })
+          : 'Sample added',
+        description: opts.different
+          ? t('voiceCheck.differentNote', { name: profile?.name ?? '' })
+          : 'Audio sample has been added successfully.',
       });
 
+      setMismatch(null);
       handleOpenChange(false);
     } catch (error) {
       toast({
@@ -189,9 +253,35 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
     }
   }
 
+  async function createPersonaFromSample(data: SampleFormValues) {
+    const buffer = await data.file.arrayBuffer();
+    let binary = '';
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    setProfileFormDraft({
+      name: '',
+      description: '',
+      language: profile?.language ?? 'en',
+      personality: '',
+      referenceText: data.referenceText,
+      sampleMode: 'upload',
+      voiceSource: 'clone',
+      sampleFileName: data.file.name,
+      sampleFileType: data.file.type || 'audio/wav',
+      // ProfileForm restores drafts from a data URL (data:<type>;base64,<data>).
+      sampleFileData: `data:${data.file.type || 'audio/wav'};base64,${btoa(binary)}`,
+    });
+    setMismatch(null);
+    handleOpenChange(false);
+    setEditingProfileId(null);
+    setProfileDialogOpen(true);
+  }
+
   function handleOpenChange(newOpen: boolean) {
     if (!newOpen) {
       form.reset();
+      samplePrep.reset();
+      setStyle('natural');
       setMode('upload');
       if (isRecording) {
         cancelRecording();
@@ -211,6 +301,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
       cancelSystemRecording();
     }
     form.resetField('file');
+    samplePrep.reset();
     cleanupAudio();
   }
 
@@ -220,88 +311,77 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add Audio Sample</DialogTitle>
-          <DialogDescription>
-            Upload an audio file and provide the reference text that matches the audio.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Audio Sample</DialogTitle>
+            <DialogDescription>
+              Upload an audio file and provide the reference text that matches the audio.
+            </DialogDescription>
+          </DialogHeader>
 
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <Tabs value={mode} onValueChange={(v) => setMode(v as 'upload' | 'record' | 'system')}>
-              <TabsList
-                className={`grid w-full ${platform.metadata.isTauri && isSystemAudioSupported ? 'grid-cols-3' : 'grid-cols-2'}`}
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <Tabs
+                value={mode}
+                onValueChange={(v) => setMode(v as 'upload' | 'record' | 'system')}
               >
-                <TabsTrigger value="upload" className="flex items-center gap-2">
-                  <Upload className="h-4 w-4 shrink-0" />
-                  Upload
-                </TabsTrigger>
-                <TabsTrigger value="record" className="flex items-center gap-2">
-                  <Mic className="h-4 w-4 shrink-0" />
-                  Record
-                </TabsTrigger>
-                {platform.metadata.isTauri && isSystemAudioSupported && (
-                  <TabsTrigger value="system" className="flex items-center gap-2">
-                    <Monitor className="h-4 w-4 shrink-0" />
-                    System Audio
+                <TabsList
+                  className={`grid w-full ${platform.metadata.isTauri && isSystemAudioSupported ? 'grid-cols-3' : 'grid-cols-2'}`}
+                >
+                  <TabsTrigger value="upload" className="flex items-center gap-2">
+                    <Upload className="h-4 w-4 shrink-0" />
+                    Upload
                   </TabsTrigger>
-                )}
-              </TabsList>
-
-              <TabsContent value="upload" className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="file"
-                  render={({ field: { onChange, name } }) => (
-                    <AudioSampleUpload
-                      file={selectedFile}
-                      onFileChange={onChange}
-                      onTranscribe={handleTranscribe}
-                      onPlayPause={handlePlayPause}
-                      isPlaying={isPlaying}
-                      isTranscribing={transcribe.isPending}
-                      fieldName={name}
-                    />
+                  <TabsTrigger value="record" className="flex items-center gap-2">
+                    <Mic className="h-4 w-4 shrink-0" />
+                    Record
+                  </TabsTrigger>
+                  {platform.metadata.isTauri && isSystemAudioSupported && (
+                    <TabsTrigger value="system" className="flex items-center gap-2">
+                      <Monitor className="h-4 w-4 shrink-0" />
+                      System Audio
+                    </TabsTrigger>
                   )}
-                />
-              </TabsContent>
+                </TabsList>
 
-              <TabsContent value="record" className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="file"
-                  render={() => (
-                    <AudioSampleRecording
-                      file={selectedFile}
-                      isRecording={isRecording}
-                      duration={duration}
-                      onStart={startRecording}
-                      onStop={stopRecording}
-                      onCancel={handleCancelRecording}
-                      onTranscribe={handleTranscribe}
-                      onPlayPause={handlePlayPause}
-                      isPlaying={isPlaying}
-                      isTranscribing={transcribe.isPending}
-                    />
-                  )}
-                />
-              </TabsContent>
+                <TabsContent value="upload" className="space-y-4">
+                  <FormField
+                    control={form.control}
+                    name="file"
+                    render={({ field: { onChange, name } }) => (
+                      <AudioSampleUpload
+                        file={selectedFile}
+                        onFileChange={(f) => {
+                          if (f) {
+                            void acceptSampleFile(f);
+                          } else {
+                            samplePrep.reset();
+                            onChange(f);
+                          }
+                        }}
+                        onTranscribe={handleTranscribe}
+                        onPlayPause={handlePlayPause}
+                        isPlaying={isPlaying}
+                        isTranscribing={transcribe.isPending}
+                        fieldName={name}
+                      />
+                    )}
+                  />
+                </TabsContent>
 
-              {platform.metadata.isTauri && isSystemAudioSupported && (
-                <TabsContent value="system" className="space-y-4">
+                <TabsContent value="record" className="space-y-4">
                   <FormField
                     control={form.control}
                     name="file"
                     render={() => (
-                      <AudioSampleSystem
+                      <AudioSampleRecording
                         file={selectedFile}
-                        isRecording={isSystemRecording}
-                        duration={systemDuration}
-                        onStart={startSystemRecording}
-                        onStop={stopSystemRecording}
+                        isRecording={isRecording}
+                        duration={duration}
+                        onStart={startRecording}
+                        onStop={stopRecording}
                         onCancel={handleCancelRecording}
                         onTranscribe={handleTranscribe}
                         onPlayPause={handlePlayPause}
@@ -311,38 +391,103 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
                     )}
                   />
                 </TabsContent>
-              )}
-            </Tabs>
 
-            <FormField
-              control={form.control}
-              name="referenceText"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Reference Text</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder="Enter the exact text spoken in the audio..."
-                      className="min-h-[100px]"
-                      {...field}
+                {platform.metadata.isTauri && isSystemAudioSupported && (
+                  <TabsContent value="system" className="space-y-4">
+                    <FormField
+                      control={form.control}
+                      name="file"
+                      render={() => (
+                        <AudioSampleSystem
+                          file={selectedFile}
+                          isRecording={isSystemRecording}
+                          duration={systemDuration}
+                          onStart={startSystemRecording}
+                          onStop={stopSystemRecording}
+                          onCancel={handleCancelRecording}
+                          onTranscribe={handleTranscribe}
+                          onPlayPause={handlePlayPause}
+                          isPlaying={isPlaying}
+                          isTranscribing={transcribe.isPending}
+                        />
+                      )}
                     />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+                  </TabsContent>
+                )}
+              </Tabs>
 
-            <div className="flex gap-2 justify-end">
-              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={addSample.isPending}>
-                {addSample.isPending ? 'Uploading...' : 'Add Sample'}
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
+              <KeepNaturalToggle
+                id="keep-natural-add"
+                checked={samplePrep.keepNatural}
+                onChange={(v) => {
+                  samplePrep.setKeepNatural(v);
+                  if (samplePrep.original) void acceptSampleFile(samplePrep.original, v);
+                }}
+              />
+
+              <SamplePrepNotice
+                isPreparing={samplePrep.isPreparing}
+                result={samplePrep.result}
+                error={samplePrep.error}
+              />
+
+              <div className="space-y-1.5">
+                <div className="text-sm font-medium">{t('sampleStyle.label')}</div>
+                <SampleStylePicker value={style} onChange={setStyle} />
+                <p className="text-xs text-muted-foreground">
+                  {style === 'singing' ? t('sampleStyle.singingNote') : t('sampleStyle.hint')}
+                </p>
+              </div>
+
+              <FormField
+                control={form.control}
+                name="referenceText"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Reference Text</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Enter the exact text spoken in the audio..."
+                        className="min-h-[100px]"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex gap-2 justify-end">
+                <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={addSample.isPending}>
+                  {addSample.isPending ? 'Uploading...' : 'Add Sample'}
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+      <VoiceMismatchDialog
+        open={!!mismatch}
+        profileName={profile?.name ?? ''}
+        suggestion={mismatch?.suggestion ?? null}
+        target={mismatch?.target ?? null}
+        matches={mismatch?.matches ?? []}
+        busy={addSample.isPending}
+        onAddToSuggestion={() => {
+          if (mismatch?.suggestion) {
+            void saveSample(mismatch.suggestion.profile_id, mismatch.data, {
+              confirmed: false,
+              targetName: mismatch.suggestion.name,
+            });
+          }
+        }}
+        onCreateNew={() => mismatch && void createPersonaFromSample(mismatch.data)}
+        onConfirm={() => mismatch && void saveSample(profileId, mismatch.data, { confirmed: true })}
+        onCancel={() => setMismatch(null)}
+      />
+    </>
   );
 }

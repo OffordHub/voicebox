@@ -22,7 +22,7 @@ import traceback
 from typing import Literal, Optional
 
 from .. import config
-from . import history, profiles
+from . import history, profiles, voice_tuning
 from ..database import get_db
 from ..utils.tasks import get_task_manager
 
@@ -59,6 +59,7 @@ async def run_generation(
     max_chunk_chars: Optional[int] = None,
     crossfade_ms: Optional[int] = None,
     version_id: Optional[str] = None,
+    style: Optional[str] = None,
 ) -> None:
     """Execute TTS inference and persist the result.
 
@@ -91,6 +92,7 @@ async def run_generation(
             bg_db,
             use_cache=True,
             engine=engine,
+            style=style,
         )
 
         await history.update_generation_status(generation_id, "generating", bg_db)
@@ -116,6 +118,9 @@ async def run_generation(
             engine=engine,
             **gen_kwargs,
         )
+
+        # Nudge pitch/timing toward the real voice (Likeness Lab corrections).
+        audio = voice_tuning.apply_for_profile(profile_id, engine, audio, sample_rate)
 
         # --- Normalize (generate and regenerate always; retry skips) -----
         if normalize or mode == "regenerate":
@@ -286,6 +291,9 @@ async def generate_audio_sync(
     normalize: bool = True,
     max_chunk_chars: Optional[int] = None,
     crossfade_ms: Optional[int] = None,
+    style: Optional[str] = None,
+    apply_correction: bool = True,
+    reference_mode: Optional[str] = None,
 ) -> bytes:
     """Run a TTS generation synchronously and return the resulting wav bytes.
 
@@ -320,6 +328,8 @@ async def generate_audio_sync(
             bg_db,
             use_cache=True,
             engine=engine,
+            style=style,
+            reference_mode=reference_mode,
         )
     finally:
         bg_db.close()
@@ -347,6 +357,9 @@ async def generate_audio_sync(
             engine=engine,
             **gen_kwargs,
         )
+
+        if apply_correction:
+            audio = voice_tuning.apply_for_profile(profile_id, engine, audio, sample_rate)
 
         if normalize:
             audio = normalize_audio(audio)

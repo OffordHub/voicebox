@@ -155,9 +155,15 @@ async def add_profile_sample(
     profile_id: str,
     file: UploadFile = File(...),
     reference_text: str = Form(...),
+    confirmed_by_user: bool = Form(False),
+    style: str | None = Form(None),
     db: Session = Depends(get_db),
 ):
-    """Add a sample to a voice profile."""
+    """Add a sample to a voice profile.
+
+    ``confirmed_by_user`` records that the user kept this sample after the
+    voiceprint check said it didn't sound like the profile.
+    """
     _allowed_audio_exts = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aac", ".webm", ".opus"}
     _uploaded_ext = Path(file.filename or "").suffix.lower()
     file_suffix = _uploaded_ext if _uploaded_ext in _allowed_audio_exts else ".wav"
@@ -181,6 +187,8 @@ async def add_profile_sample(
             tmp_path,
             reference_text,
             db,
+            confirmed_by_user=confirmed_by_user,
+            style=style,
         )
         return sample
     except HTTPException:
@@ -189,6 +197,61 @@ async def add_profile_sample(
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to process audio file: {str(e)}")
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
+
+
+@router.get(
+    "/profiles/{profile_id}/samples/consistency",
+    response_model=models.SampleConsistencyResponse,
+)
+async def get_sample_consistency(profile_id: str, db: Session = Depends(get_db)):
+    """How well each sample matches the rest of the profile's samples."""
+    import asyncio
+
+    from ..services import voiceprint
+
+    if not db.query(DBVoiceProfile).filter_by(id=profile_id).first():
+        raise HTTPException(status_code=404, detail="Profile not found")
+    if not await asyncio.to_thread(voiceprint.is_available):
+        return models.SampleConsistencyResponse(available=False, samples=[])
+    result = await asyncio.to_thread(voiceprint.sample_consistency, db, profile_id)
+    return models.SampleConsistencyResponse(**result)
+
+
+@router.post("/voiceprint/check", response_model=models.VoiceprintCheckResponse)
+async def check_voiceprint(
+    file: UploadFile = File(...),
+    profile_id: str | None = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Does this clip sound like *profile_id*? Also returns the closest other
+    profiles, so the app can suggest where a sample really belongs."""
+    import asyncio
+
+    from ..services import voiceprint
+
+    suffix = Path(file.filename or "").suffix.lower() or ".wav"
+    tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+    tmp_path = tmp.name
+    try:
+        with tmp:
+            total = 0
+            while chunk := await file.read(SAMPLE_UPLOAD_CHUNK_SIZE):
+                total += len(chunk)
+                if total > SAMPLE_MAX_FILE_SIZE:
+                    raise HTTPException(status_code=413, detail="File too large")
+                tmp.write(chunk)
+        if not await asyncio.to_thread(voiceprint.is_available):
+            return models.VoiceprintCheckResponse(available=False)
+        try:
+            vec = await asyncio.to_thread(voiceprint.embed_file, tmp_path)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Could not read audio: {e}") from e
+        if vec is None:
+            return models.VoiceprintCheckResponse(available=False)
+        result = await asyncio.to_thread(voiceprint.check_against_profiles, db, vec, profile_id)
+        return models.VoiceprintCheckResponse(**result)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
@@ -220,8 +283,12 @@ async def update_profile_sample(
     data: models.ProfileSampleUpdate,
     db: Session = Depends(get_db),
 ):
-    """Update a profile sample's reference text."""
-    sample = await profiles.update_profile_sample(sample_id, data.reference_text, db)
+    """Update a profile sample's reference text and/or style."""
+    if data.reference_text is None and data.style is None and data.enabled is None:
+        raise HTTPException(status_code=400, detail="Nothing to update")
+    sample = await profiles.update_profile_sample(
+        sample_id, data.reference_text, db, style=data.style, enabled=data.enabled
+    )
     if not sample:
         raise HTTPException(status_code=404, detail="Sample not found")
     return sample

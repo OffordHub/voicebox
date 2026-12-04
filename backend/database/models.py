@@ -43,6 +43,10 @@ class VoiceProfile(Base):
     # says and how, orthogonal to how it sounds (handled by the preset /
     # cloning metadata above).
     personality = Column(Text, nullable=True)
+    # Best-model choice and automatic voice corrections (JSON); services/voice_tuning.py
+    voice_tuning = Column(Text, nullable=True)
+    # User-chosen position in the Persona list (NULL = after ordered ones, newest first)
+    sort_order = Column(Integer, nullable=True)
 
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
@@ -57,6 +61,16 @@ class ProfileSample(Base):
     profile_id = Column(String, ForeignKey("profiles.id"), nullable=False, index=True)
     audio_path = Column(String, nullable=False)
     reference_text = Column(Text, nullable=False)
+    # Speaker embedding (JSON list of floats) used to check that new samples
+    # sound like the same person; see services/voiceprint.py.
+    voiceprint = Column(Text, nullable=True)
+    voiceprint_model = Column(String, nullable=True)
+    # The user confirmed this sample belongs here although it didn't match.
+    confirmed_by_user = Column(Boolean, nullable=False, default=False)
+    # Delivery style (natural, calm, excited, ... singing); see services/sample_selection.py
+    style = Column(String, nullable=True)
+    # Left out of the cloning reference without deleting it ("Use for cloning" off)
+    enabled = Column(Boolean, nullable=False, default=True)
 
 
 class Generation(Base):
@@ -74,6 +88,8 @@ class Generation(Base):
     instruct = Column(Text)
     engine = Column(String, default="qwen")
     model_size = Column(String, nullable=True)
+    # Sample style the voice was cloned from (None = natural)
+    style = Column(String, nullable=True)
     status = Column(String, default="completed", index=True)
     error = Column(Text, nullable=True)
     is_favorited = Column(Boolean, default=False)
@@ -238,6 +254,8 @@ class GenerationSettings(Base):
     max_chunk_chars = Column(Integer, nullable=False, default=800)
     crossfade_ms = Column(Integer, nullable=False, default=50)
     normalize_audio = Column(Boolean, nullable=False, default=True)
+    # Spell out numbers, money, dates, times and abbreviations before TTS
+    normalize_text = Column(Boolean, nullable=False, default=True)
     autoplay_on_generate = Column(Boolean, nullable=False, default=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
 

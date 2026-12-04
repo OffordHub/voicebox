@@ -50,6 +50,8 @@ class VoiceProfileResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    sort_order: Optional[int] = None
+
     class Config:
         from_attributes = True
 
@@ -60,10 +62,15 @@ class ProfileSampleCreate(BaseModel):
     reference_text: str = Field(..., min_length=1, max_length=1000)
 
 
-class ProfileSampleUpdate(BaseModel):
-    """Request model for updating a profile sample."""
+SAMPLE_STYLE_PATTERN = '^(natural|calm|happy|excited|curious|serious|sad|silly|whisper|singing)$'
 
-    reference_text: str = Field(..., min_length=1, max_length=1000)
+
+class ProfileSampleUpdate(BaseModel):
+    """Request model for updating a profile sample (transcript and/or style)."""
+
+    reference_text: Optional[str] = Field(None, min_length=1, max_length=1000)
+    style: Optional[str] = Field(None, pattern=SAMPLE_STYLE_PATTERN)
+    enabled: Optional[bool] = None
 
 
 class ProfileSampleResponse(BaseModel):
@@ -73,9 +80,168 @@ class ProfileSampleResponse(BaseModel):
     profile_id: str
     audio_path: str
     reference_text: str
+    confirmed_by_user: bool = False
+    style: Optional[str] = None
+    enabled: bool = True
 
     class Config:
         from_attributes = True
+
+
+class LikenessScore(BaseModel):
+    available: bool
+    score: Optional[int] = None          # 0-100; 100 = as close as your own recordings
+    verdict: Optional[str] = None        # very close | close | somewhat like | not much like
+    voiceprint_score: Optional[int] = None
+    traits_score: Optional[int] = None
+    similarity: Optional[float] = None
+    self_similarity: Optional[float] = None
+    sample_count: Optional[int] = None
+
+
+class VoiceDifference(BaseModel):
+    key: str
+    label: str
+    real: float
+    generated: float
+    delta: float
+    unit: str
+    noticeable: bool
+    direction: str
+    summary: str
+
+
+class LikenessResponse(BaseModel):
+    """How much a generated clip sounds like its Persona."""
+
+    generation_id: str
+    profile_id: str
+    profile_name: str
+    engine: Optional[str] = None
+    likeness: LikenessScore
+    real: Optional[dict] = None
+    generated: dict
+    differences: list[VoiceDifference] = []
+    tips: list[str] = []
+
+
+class LikenessModelOption(BaseModel):
+    key: str  # "engine:model_size"
+    engine: str
+    model_size: str
+    label: str
+    downloaded: bool
+
+
+class LikenessCompareRequest(BaseModel):
+    text: Optional[str] = Field(None, max_length=1000)
+    style: Optional[str] = Field(None, pattern=SAMPLE_STYLE_PATTERN)
+    models: Optional[list[str]] = Field(None, description="engine:model_size keys; default all downloaded")
+    takes_per_model: int = Field(2, ge=1, le=3)
+    reference_modes: Optional[list[str]] = Field(
+        None, description="all | extended | focused; default the Persona's current one"
+    )
+    benchmark_generation_id: Optional[str] = Field(
+        None, description="An earlier clip of this Persona to score alongside the new takes"
+    )
+
+
+class LikenessCompareTake(BaseModel):
+    index: int
+    engine: str
+    model_size: str
+    label: str
+    seed: int
+    status: str
+    score: Optional[int] = None
+    verdict: Optional[str] = None
+    similarity: Optional[float] = None
+    noticeable: list[str] = []
+    error: Optional[str] = None
+    reference_mode: str = "all"
+    is_benchmark: bool = False
+
+
+class LikenessCompareJob(BaseModel):
+    id: str
+    profile_id: str
+    profile_name: str
+    text: str
+    style: Optional[str] = None
+    finished: bool
+    auto: bool = False
+    takes: list[LikenessCompareTake]
+    ranking: list[int] = []
+    # Per-engine corrections saved when the comparison finished
+    corrections: Optional[dict] = None
+
+
+class VoiceTuningResponse(BaseModel):
+    """Best model found by the Likeness Lab and automatic voice corrections."""
+
+    auto_correct: bool = True
+    auto_tuned: Optional[dict] = None
+    corrections: dict = {}
+    running: bool = False
+    running_auto: bool = False
+    reference_mode: str = "all"
+    variant: Optional[dict] = None   # character voice: parent and pitch/speed offset
+    delivery: Optional[dict] = None  # expressiveness / pacing / variation, None = engine defaults
+
+
+class ProfileOrderUpdate(BaseModel):
+    profile_ids: list[str] = Field(..., max_length=1000)
+
+
+class VoiceVariantCreate(BaseModel):
+    """A character voice built from another Persona."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    pitch_semitones: float = Field(0.0, ge=-8.0, le=8.0)
+    speed: float = Field(1.0, ge=0.7, le=1.4)
+    description: Optional[str] = Field(None, max_length=500)
+
+
+class VoiceTuningUpdate(BaseModel):
+    auto_correct: Optional[bool] = None
+    reference_mode: Optional[str] = Field(None, pattern="^(all|extended|focused)$")
+    # Expressiveness / pacing / variation: {"exaggeration", "cfg_weight", "temperature"}
+    delivery: Optional[dict] = None
+    reset_delivery: bool = False
+    use_suggestion: bool = False
+
+
+class VoiceprintMatch(BaseModel):
+    profile_id: str
+    name: str
+    similarity: Optional[float] = None
+    # match | different | mismatch | new (profile has no samples yet)
+    verdict: str
+    sample_count: int
+    confidence: str
+
+
+class VoiceprintCheckResponse(BaseModel):
+    """Does a clip sound like a profile, and which profile does it sound most like."""
+
+    available: bool
+    profile: Optional[VoiceprintMatch] = None
+    suggestion: Optional[VoiceprintMatch] = None
+    matches: list[VoiceprintMatch] = []
+
+
+class SampleConsistencyItem(BaseModel):
+    sample_id: str
+    similarity: Optional[float] = None
+    fit: Optional[float] = None              # average similarity to the other samples
+    least_like_others: bool = False          # the odd one out
+    verdict: str
+    confirmed_by_user: bool = False
+
+
+class SampleConsistencyResponse(BaseModel):
+    available: bool
+    samples: list[SampleConsistencyItem] = []
 
 
 class GenerationRequest(BaseModel):
@@ -88,6 +254,11 @@ class GenerationRequest(BaseModel):
     model_size: Optional[str] = Field(default="1.7B", pattern="^(1\\.7B|0\\.6B|1B|3B)$")
     instruct: Optional[str] = Field(None, max_length=500)
     engine: Optional[str] = Field(default=None, pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice)$")
+    style: Optional[str] = Field(
+        None,
+        pattern=SAMPLE_STYLE_PATTERN,
+        description="Clone from the profile's samples tagged with this style (default natural)",
+    )
     personality: bool = Field(
         default=False,
         description="When true and the profile has a personality prompt, the input text is rewritten in-character before TTS.",
@@ -117,6 +288,7 @@ class GenerationResponse(BaseModel):
     instruct: Optional[str] = None
     engine: Optional[str] = "qwen"
     model_size: Optional[str] = None
+    style: Optional[str] = None
     status: str = "completed"
     error: Optional[str] = None
     is_favorited: bool = False
@@ -175,6 +347,25 @@ class TranscriptionRequest(BaseModel):
 
     language: Optional[str] = Field(None, pattern="^(zh|en|ja|ko|de|fr|ru|pt|es|it|he|ar|da|el|fi|hi|ms|nl|no|pl|sv|sw|tr)$")
     model: Optional[str] = Field(None, pattern="^(base|small|medium|large|turbo)$")
+
+
+class SamplePrepareResponse(BaseModel):
+    """A voice sample trimmed to its cleanest stretch, with a matching transcript."""
+
+    audio_base64: str
+    mime_type: str = "audio/wav"
+    transcript: Optional[str] = None
+    # ok | downloading (Whisper still downloading) | failed | skipped
+    transcript_status: str = "ok"
+    original_seconds: float
+    kept_seconds: float
+    start_seconds: float
+    end_seconds: float
+    trimmed: bool
+    notes: list[str] = []
+    noise_reduced: bool = False
+    # How far the speech sits above the background noise (dB); None if unmeasurable.
+    snr_db: Optional[float] = None
 
 
 class TranscriptionResponse(BaseModel):
@@ -323,12 +514,25 @@ class CaptureSettingsUpdate(BaseModel):
     custom_llm_api_key: Optional[str] = None
 
 
+class TextNormalizeRequest(BaseModel):
+    """Preview how text will be spoken after number/abbreviation expansion."""
+
+    text: str = Field(..., max_length=50000)
+    language: str = Field(default="en", max_length=16)
+
+
+class TextNormalizeResponse(BaseModel):
+    text: str
+    changed: bool
+
+
 class GenerationSettingsResponse(BaseModel):
     """Server-persisted defaults for the generation flow."""
 
     max_chunk_chars: int = Field(default=800, ge=100, le=5000)
     crossfade_ms: int = Field(default=50, ge=0, le=500)
     normalize_audio: bool = True
+    normalize_text: bool = True
     autoplay_on_generate: bool = True
 
     class Config:
@@ -341,6 +545,7 @@ class GenerationSettingsUpdate(BaseModel):
     max_chunk_chars: Optional[int] = Field(default=None, ge=100, le=5000)
     crossfade_ms: Optional[int] = Field(default=None, ge=0, le=500)
     normalize_audio: Optional[bool] = None
+    normalize_text: Optional[bool] = None
     autoplay_on_generate: Optional[bool] = None
 
 

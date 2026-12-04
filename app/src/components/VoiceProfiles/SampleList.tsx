@@ -12,13 +12,77 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Slider } from '@/components/ui/slider';
+import { Toggle } from '@/components/ui/toggle';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
-import { useDeleteSample, useProfileSamples, useUpdateSample } from '@/lib/hooks/useProfiles';
+import {
+  useDeleteSample,
+  useProfileSamples,
+  useSampleConsistency,
+  useUpdateSample,
+} from '@/lib/hooks/useProfiles';
+import type { SampleConsistencyItem } from '@/lib/api/types';
 import { formatAudioDuration } from '@/lib/utils/audio';
 import { cn } from '@/lib/utils/cn';
+import { SampleStylePicker } from './SampleStylePicker';
 import { SampleUpload } from './SampleUpload';
+
+/** Flags a sample whose voice doesn't match the profile's other samples. */
+/** "Fit 94%": how closely this sample matches the Persona's other samples. */
+function SampleFitChip({ item }: { item?: SampleConsistencyItem }) {
+  const { t } = useTranslation();
+  if (!item || item.fit == null) return null;
+  const odd = item.least_like_others || item.verdict === 'different';
+  const bad = item.verdict === 'mismatch' && !item.confirmed_by_user;
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[10px] tabular-nums',
+        bad
+          ? 'border-destructive/50 text-destructive'
+          : odd
+            ? 'border-amber-500/60 text-amber-700 dark:text-amber-400'
+            : 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400',
+      )}
+      title={t('sampleList.fitTitle')}
+      data-testid="sample-fit-chip"
+    >
+      {t('sampleList.fit', { pct: Math.round(item.fit * 100) })}
+    </span>
+  );
+}
+
+function SampleFitBadge({ item }: { item?: SampleConsistencyItem }) {
+  const { t } = useTranslation();
+  if (item?.least_like_others && item.verdict === 'match' && !item.confirmed_by_user) {
+    return (
+      <p
+        className="text-xs mt-0.5 text-amber-700 dark:text-amber-400"
+        data-testid="sample-fit-badge"
+      >
+        {t('sampleList.leastLike')}
+      </p>
+    );
+  }
+  if (!item || item.verdict === 'match' || item.verdict === 'new') return null;
+  if (item.confirmed_by_user) {
+    return (
+      <p className="text-xs text-muted-foreground mt-0.5" data-testid="sample-fit-badge">
+        {t('voiceCheck.badgeConfirmed')}
+      </p>
+    );
+  }
+  const strong = item.verdict === 'mismatch';
+  return (
+    <p
+      className={cn('text-xs mt-0.5', strong ? 'text-destructive' : 'text-muted-foreground')}
+      data-testid="sample-fit-badge"
+    >
+      {strong ? t('voiceCheck.badgeMismatch') : t('voiceCheck.badgeDifferent')}
+    </p>
+  );
+}
 
 interface MiniSamplePlayerProps {
   audioUrl: string;
@@ -152,6 +216,10 @@ interface SampleListProps {
 export function SampleList({ profileId }: SampleListProps) {
   const { t } = useTranslation();
   const { data: samples, isLoading } = useProfileSamples(profileId);
+  const { data: consistency } = useSampleConsistency(profileId);
+  const consistencyById = new Map(
+    (consistency?.available ? consistency.samples : []).map((c) => [c.sample_id, c]),
+  );
   const deleteSample = useDeleteSample();
   const updateSample = useUpdateSample();
   const { toast } = useToast();
@@ -275,28 +343,50 @@ export function SampleList({ profileId }: SampleListProps) {
                   </div>
                 ) : (
                   <>
-                    {/* View Mode */}
-                    <div className="flex items-center gap-3 p-3 h-[72px]">
-                      {/* Text Content */}
-                      <div className="flex-1 min-w-0 py-0.5">
+                    {/* View Mode: transcript on top, controls underneath */}
+                    <div className="relative p-3 space-y-2">
+                      <div className={cn('pr-6', sample.enabled === false && 'opacity-50')}>
                         <p className="text-sm font-medium line-clamp-2 leading-snug">
                           {sample.reference_text}
                         </p>
+                        <SampleFitBadge item={consistencyById.get(sample.id)} />
                       </div>
 
-                      {/* Action Buttons */}
-                      <div className="shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <CircleButton
-                          icon={Edit}
-                          title={t('sampleList.editTranscription')}
-                          onClick={() => handleStartEdit(sample.id, sample.reference_text)}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <SampleFitChip item={consistencyById.get(sample.id)} />
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <Toggle
+                            checked={sample.enabled !== false}
+                            onCheckedChange={(v) =>
+                              updateSample.mutate({ sampleId: sample.id, enabled: v })
+                            }
+                            aria-label={t('sampleList.useForCloning')}
+                            data-testid="sample-enabled-toggle"
+                          />
+                          {sample.enabled === false
+                            ? t('sampleList.notUsed')
+                            : t('sampleList.useForCloning')}
+                        </div>
+                        <SampleStylePicker
+                          compact
+                          value={sample.style}
+                          disabled={updateSample.isPending}
+                          onChange={(style) => updateSample.mutate({ sampleId: sample.id, style })}
                         />
-                        <CircleButton
-                          icon={Trash2}
-                          title={t('sampleList.deleteSample')}
-                          onClick={() => handleDeleteClick(sample.id)}
-                          disabled={deleteSample.isPending}
-                        />
+                        {/* Action Buttons */}
+                        <div className="ml-auto shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <CircleButton
+                            icon={Edit}
+                            title={t('sampleList.editTranscription')}
+                            onClick={() => handleStartEdit(sample.id, sample.reference_text)}
+                          />
+                          <CircleButton
+                            icon={Trash2}
+                            title={t('sampleList.deleteSample')}
+                            onClick={() => handleDeleteClick(sample.id)}
+                            disabled={deleteSample.isPending}
+                          />
+                        </div>
                       </div>
 
                       {/* Sample Number Badge */}

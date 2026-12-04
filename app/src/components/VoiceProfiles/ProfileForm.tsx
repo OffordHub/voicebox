@@ -36,7 +36,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
-import type { EffectConfig, PresetVoice, VoiceType } from '@/lib/api/types';
+import type { EffectConfig, PresetVoice, VoiceType, VoiceprintMatch } from '@/lib/api/types';
 import { LANGUAGE_CODES, LANGUAGE_OPTIONS, type LanguageCode } from '@/lib/constants/languages';
 import { useAudioPlayer } from '@/lib/hooks/useAudioPlayer';
 import { useAudioRecording } from '@/lib/hooks/useAudioRecording';
@@ -50,6 +50,7 @@ import {
   useUploadAvatar,
 } from '@/lib/hooks/useProfiles';
 import { useSystemAudioCapture } from '@/lib/hooks/useSystemAudioCapture';
+import { useSamplePreparation } from '@/lib/hooks/useSamplePreparation';
 import { useTranscription } from '@/lib/hooks/useTranscription';
 import { useUnavailableEngines } from '@/lib/hooks/useUnavailableEngines';
 import { convertToWav, formatAudioDuration, getAudioDuration } from '@/lib/utils/audio';
@@ -58,6 +59,11 @@ import { useServerStore } from '@/stores/serverStore';
 import { type ProfileFormDraft, useUIStore } from '@/stores/uiStore';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
+import { KeepNaturalToggle } from './KeepNaturalToggle';
+import { SamplePrepNotice } from './SamplePrepNotice';
+import { SampleStylePicker } from './SampleStylePicker';
+import { VoiceMatchNotice } from './VoiceMatchNotice';
+import type { SampleStyle } from '@/lib/constants/sampleStyles';
 import { AudioSampleUpload } from './AudioSampleUpload';
 import { SampleList } from './SampleList';
 
@@ -153,6 +159,9 @@ export function ProfileForm() {
   const uploadAvatar = useUploadAvatar();
   const deleteAvatar = useDeleteAvatar();
   const transcribe = useTranscription();
+  const samplePrep = useSamplePreparation();
+  const [existingMatch, setExistingMatch] = useState<VoiceprintMatch | null>(null);
+  const [sampleStyle, setSampleStyle] = useState<SampleStyle>('natural');
   const { toast } = useToast();
   const [voiceSource, setVoiceSource] = useState<'clone' | 'builtin' | 'design'>('clone');
   const [designPrompt, setDesignPrompt] = useState<string>('');
@@ -238,7 +247,7 @@ export function ProfileForm() {
     stopRecording,
     cancelRecording,
   } = useAudioRecording({
-    maxDurationSeconds: 29,
+    maxDurationSeconds: 45,
     onRecordingComplete: (blob, recordedDuration) => {
       const file = new File([blob], `recording-${Date.now()}.webm`, {
         type: blob.type || 'audio/webm',
@@ -247,7 +256,7 @@ export function ProfileForm() {
       if (recordedDuration !== undefined) {
         file.recordedDuration = recordedDuration;
       }
-      form.setValue('sampleFile', file, { shouldValidate: true });
+      void acceptSampleFile(file);
       toast({
         title: t('profileForm.toast.recordingComplete'),
         description: t('profileForm.toast.recordingCompleteDescription'),
@@ -264,7 +273,7 @@ export function ProfileForm() {
     stopRecording: stopSystemRecording,
     cancelRecording: cancelSystemRecording,
   } = useSystemAudioCapture({
-    maxDurationSeconds: 29,
+    maxDurationSeconds: 45,
     onRecordingComplete: (blob, recordedDuration) => {
       const file = new File([blob], `system-audio-${Date.now()}.wav`, {
         type: blob.type || 'audio/wav',
@@ -273,7 +282,7 @@ export function ProfileForm() {
       if (recordedDuration !== undefined) {
         file.recordedDuration = recordedDuration;
       }
-      form.setValue('sampleFile', file, { shouldValidate: true });
+      void acceptSampleFile(file);
       toast({
         title: t('profileForm.toast.systemAudioCaptured'),
         description: t('profileForm.toast.systemAudioCapturedDescription'),
@@ -416,6 +425,61 @@ export function ProfileForm() {
       setSelectedPresetVoiceId('');
     }
   }, [presetVoices, selectedPresetVoiceId]);
+  // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
+  async function acceptSampleFile(file: File, natural: boolean = samplePrep.keepNatural) {
+    setExistingMatch(null);
+    const prepared = await samplePrep.prepare(file, form.getValues('language'), (text) => {
+      // Transcript arrived after the Whisper model finished downloading.
+      if (!form.getValues('referenceText')?.trim()) {
+        form.setValue('referenceText', text, { shouldValidate: true });
+      }
+    }, natural);
+    const finalFile = prepared ? prepared.file : file;
+    form.setValue('sampleFile', finalFile, { shouldValidate: true });
+    if (prepared?.transcript) {
+      form.setValue('referenceText', prepared.transcript, { shouldValidate: true });
+    }
+    // Creating a new Persona: does this voice already belong to one?
+    if (isCreating) {
+      const check = await apiClient.checkVoiceprint(finalFile).catch(() => null);
+      if (check?.available && check.suggestion) setExistingMatch(check.suggestion);
+    }
+  }
+
+  async function addSampleToExistingMatch() {
+    const match = existingMatch;
+    const file = form.getValues('sampleFile');
+    const referenceText = form.getValues('referenceText')?.trim();
+    if (!match || !file) return;
+    if (!referenceText) {
+      form.setError('referenceText', {
+        type: 'manual',
+        message: t('profileForm.validation.referenceTextRequired'),
+      });
+      return;
+    }
+    try {
+      await addSample.mutateAsync({
+        profileId: match.profile_id,
+        file,
+        referenceText,
+        style: sampleStyle,
+      });
+      toast({ title: t('voiceCheck.addedTo', { name: match.name }) });
+      setExistingMatch(null);
+      setProfileFormDraft(null);
+      form.reset();
+      samplePrep.reset();
+      setOpen(false);
+    } catch (error) {
+      toast({
+        title: t('common.error'),
+        description: error instanceof Error ? error.message : String(error),
+        variant: 'destructive',
+      });
+    }
+  }
+
   async function handleTranscribe() {
     const file = form.getValues('sampleFile');
     if (!file) {
@@ -449,6 +513,8 @@ export function ProfileForm() {
       cancelSystemRecording();
     }
     form.resetField('sampleFile');
+    samplePrep.reset();
+    setExistingMatch(null);
     cleanupAudio();
   }
 
@@ -755,6 +821,7 @@ export function ProfileForm() {
             profileId: profile.id,
             file: fileToUpload,
             referenceText: referenceText,
+            style: sampleStyle,
           });
 
           // Handle avatar upload if provided
@@ -814,6 +881,8 @@ export function ProfileForm() {
       // Clear draft and reset form on success
       setProfileFormDraft(null);
       form.reset();
+      samplePrep.reset();
+      setSampleStyle('natural');
       setDesignPrompt('');
       setEditingProfileId(null);
       setOpen(false);
@@ -1098,7 +1167,14 @@ export function ProfileForm() {
                                 render={({ field: { onChange, name } }) => (
                                   <AudioSampleUpload
                                     file={selectedFile}
-                                    onFileChange={onChange}
+                                    onFileChange={(f) => {
+                                      if (f) {
+                                        void acceptSampleFile(f);
+                                      } else {
+                                        samplePrep.reset();
+                                        onChange(f);
+                                      }
+                                    }}
                                     onTranscribe={handleTranscribe}
                                     onPlayPause={handlePlayPause}
                                     isPlaying={isPlaying}
@@ -1158,6 +1234,38 @@ export function ProfileForm() {
                               </TabsContent>
                             )}
                           </Tabs>
+
+                          <VoiceMatchNotice
+                            match={existingMatch}
+                            busy={addSample.isPending}
+                            onAddToExisting={() => void addSampleToExistingMatch()}
+                            onDismiss={() => setExistingMatch(null)}
+                          />
+
+                          <KeepNaturalToggle
+                            id="keep-natural-create"
+                            checked={samplePrep.keepNatural}
+                            onChange={(v) => {
+                              samplePrep.setKeepNatural(v);
+                              if (samplePrep.original) void acceptSampleFile(samplePrep.original, v);
+                            }}
+                          />
+
+                          <SamplePrepNotice
+                            isPreparing={samplePrep.isPreparing}
+                            result={samplePrep.result}
+                            error={samplePrep.error}
+                          />
+
+                          <div className="space-y-1.5">
+                            <div className="text-sm font-medium">{t('sampleStyle.label')}</div>
+                            <SampleStylePicker value={sampleStyle} onChange={setSampleStyle} />
+                            <p className="text-xs text-muted-foreground">
+                              {sampleStyle === 'singing'
+                                ? t('sampleStyle.singingNote')
+                                : t('sampleStyle.hint')}
+                            </p>
+                          </div>
 
                           <FormField
                             control={form.control}

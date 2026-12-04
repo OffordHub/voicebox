@@ -226,6 +226,9 @@ def build_server(cuda=False, rocm=False):
             # at import time — needs .py source files, not just .pyc bytecode
             "--collect-all",
             "inflect",
+            # num2words loads per-language converters (lang_EN, ...) dynamically
+            "--collect-submodules",
+            "num2words",
             # perth ships pretrained watermark model files (hparams.yaml, .pth.tar)
             # in perth/perth_net/pretrained/ — needed by chatterbox at runtime
             "--collect-all",
