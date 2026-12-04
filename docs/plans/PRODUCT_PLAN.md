@@ -438,3 +438,44 @@ sister; the son's story voice (default model) beat every compared model.
   /profile-order).
 - Next: delivery in auto-compare, Qwen sampling settings, and fine-tuning for real likeness.
 
+
+## 22. Translate / Dub, Vocaloom shell, noise cleanup (2026-12-04)
+
+Goal set by the user: everything VoiceStudio does, done better, and competitive with
+ElevenLabs. Built independently (VoiceStudio is AGPL).
+
+- **Translate / Dub** (new Translate page, `backend/services/dubbing.py`): upload audio
+  or video → split at natural pauses → group phrases by voice (voiceprints) →
+  Whisper transcript → batch translation with the configured LLM (local Qwen, or a
+  custom endpoint) → **review step** (edit either side, reassign speakers, rename them,
+  choose a Persona per speaker) → each line voiced in the target language, sped up at
+  most 1.35× (pitch kept) to fit its slot, placed at its original time with no overlap,
+  optionally over the original at low volume → dubbed WAV, original + translated SRT,
+  and for video an MP4 with the new soundtrack and a subtitle track, or a ZIP of all.
+  Jobs persist in `data/dubs/`. Engines: Chatterbox (23 languages), Qwen (10),
+  OmniVoice; English-only engines fall back to Chatterbox.
+  - Where this beats ElevenLabs Dubbing: runs offline and free per minute, uses your own
+    cloned family voices, and lets you edit every line before voicing.
+  - Next: lip-sync-aware timing (stretch the video slightly instead of the voice),
+    keep background music by separating voice and music (Demucs), per-line retake.
+- **Vocaloom header** on every page: name left; account name (click to edit) and a
+  settings gear right. **Home row** on the main page: Clone · Speak · Translate ·
+  Transcribe · Stories.
+- **Background-noise cleanup** for samples: measures speech above the noise floor;
+  under 28 dB, steady noise is reduced with capped, smoothed spectral gating before
+  trimming (`backend/utils/denoise.py`). Doesn't remove echo.
+
+### Competitive roadmap (vs ElevenLabs), in priority order
+1. **Likeness first**: fine-tuning on the user's own videos (video importer → clean
+   segments → LoRA / full fine-tune), the single biggest quality gap.
+2. **Speech-to-speech** (voice changer): say it your way, hear it in a Persona's voice
+   — keeps your exact timing and emotion (Chatterbox VC / Seed-VC class models).
+3. **Conversations**: record or import a talk, diarize speakers, summaries, turn lines
+   into Scenes.
+4. **Voice design from a description** with the Voice Color Mixer (already partly built).
+5. **Audio-native Scene editor**: emotion palette per line, retakes, fades, music bed.
+6. **Sound effects and music bed** generation for Stories (open models).
+7. **Pronunciation dictionary** per Persona (names, places) and accents.
+8. **Agents**: a Persona that can hold a live voice conversation (local LLM + streaming
+   TTS), e.g. a bedtime-story reader in a parent's voice.
+9. **Watermarking and consent records** for every clone (sellable-product trust story).
