@@ -21,7 +21,8 @@
     "models": "Models",
     "settings": "Settings",
     "updateBadge": "Update",
-    "history": "History"
+    "history": "History",
+    "translate": "Translate"
   },
   "captures": {
     "title": "Captures",

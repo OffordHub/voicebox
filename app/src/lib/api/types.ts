@@ -754,3 +754,52 @@ export interface CloudStatus {
   connected_at: string | null;
   dashboard_url: string;
 }
+
+// ── Translate / Dub ──────────────────────────────────────────────────────
+
+export type DubStatus = 'analyzing' | 'review' | 'synthesizing' | 'done' | 'failed';
+
+export interface DubSegment {
+  index: number;
+  start: number;
+  end: number;
+  speaker: number;
+  text: string;
+  translation: string;
+  status: 'pending' | 'done' | 'failed';
+  placed_start: number | null;
+  placed_end: number | null;
+  speedup: number | null;
+  error: string | null;
+}
+
+export interface DubJob {
+  id: string;
+  filename: string;
+  source_language: string | null;
+  target_language: string;
+  created: number;
+  status: DubStatus;
+  stage: string;
+  progress: number;
+  error: string | null;
+  has_video: boolean;
+  duration: number;
+  segments: DubSegment[];
+  speakers: string[];
+  speaker_profiles: Record<string, string>;
+  engine: string | null;
+  original_volume: number;
+  outputs: Partial<Record<'audio' | 'video' | 'srt_original' | 'srt_translated', string>>;
+}
+
+export interface DubLanguages {
+  languages: { code: string; name: string }[];
+  engines: Record<string, string[]>;
+}
+
+export interface DubUpdate {
+  segments?: { index: number; text?: string; translation?: string; speaker?: number }[];
+  speaker_profiles?: Record<string, string>;
+  speakers?: string[];
+}

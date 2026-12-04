@@ -57,6 +57,9 @@ import type {
   LikenessResponse,
   LikenessModelOption,
   LikenessCompareJob,
+  DubJob,
+  DubLanguages,
+  DubUpdate,
   VoiceTuning,
   ReferenceMode,
   DeliverySettings,
@@ -607,6 +610,55 @@ class ApiClient {
 
   async deleteLikenessCompare(jobId: string): Promise<{ deleted: string }> {
     return this.request(`/likeness/compare/${jobId}`, { method: 'DELETE' });
+  }
+
+  // Translate / Dub
+  async getDubLanguages(): Promise<DubLanguages> {
+    return this.request<DubLanguages>('/dubs/languages');
+  }
+
+  async listDubs(): Promise<DubJob[]> {
+    return this.request<DubJob[]>('/dubs');
+  }
+
+  async getDub(id: string): Promise<DubJob> {
+    return this.request<DubJob>(`/dubs/${id}`);
+  }
+
+  async createDub(file: File, targetLanguage: string, sourceLanguage?: string): Promise<DubJob> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('target_language', targetLanguage);
+    if (sourceLanguage) formData.append('source_language', sourceLanguage);
+    const response = await fetch(`${this.getBaseUrl()}/dubs`, { method: 'POST', body: formData });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: response.statusText }));
+      throw new Error(formatErrorDetail(error.detail, `Upload failed (${response.status})`));
+    }
+    return response.json();
+  }
+
+  async updateDub(id: string, data: DubUpdate): Promise<DubJob> {
+    return this.request<DubJob>(`/dubs/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  }
+
+  async synthesizeDub(id: string, engine: string | null, originalVolume: number): Promise<DubJob> {
+    return this.request<DubJob>(`/dubs/${id}/synthesize`, {
+      method: 'POST',
+      body: JSON.stringify({ engine, original_volume: originalVolume }),
+    });
+  }
+
+  async deleteDub(id: string): Promise<{ deleted: string }> {
+    return this.request(`/dubs/${id}`, { method: 'DELETE' });
+  }
+
+  dubClipUrl(id: string, index: number, kind: 'dub' | 'src', version = 0): string {
+    return `${this.getBaseUrl()}/dubs/${id}/clips/${index}?kind=${kind}&v=${version}`;
+  }
+
+  dubDownloadUrl(id: string, kind: string): string {
+    return `${this.getBaseUrl()}/dubs/${id}/download/${kind}`;
   }
 
   async getLikeness(generationId: string): Promise<LikenessResponse> {

@@ -23,6 +23,7 @@ import { MCPPage } from '@/components/ServerTab/MCPPage';
 import { SettingsLayout } from '@/components/ServerTab/ServerTab';
 import { Sidebar } from '@/components/Sidebar';
 import { StoriesTab } from '@/components/StoriesTab/StoriesTab';
+import { TranslatePage } from '@/components/Translate/TranslatePage';
 import { Toaster } from '@/components/ui/toaster';
 import { VoicesTab } from '@/components/VoicesTab/VoicesTab';
 import { useGenerationProgress } from '@/lib/hooks/useGenerationProgress';
@@ -114,6 +115,13 @@ const historyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/history',
   component: HistoryPage,
+});
+
+// Translate / Dub route
+const translateRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/translate',
+  component: TranslatePage,
 });
 
 // Voices route
@@ -214,6 +222,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   storiesRoute,
   historyRoute,
+  translateRoute,
   capturesRoute,
   voicesRoute,
   effectsRoute,
