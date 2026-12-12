@@ -479,3 +479,37 @@ ElevenLabs. Built independently (VoiceStudio is AGPL).
 8. **Agents**: a Persona that can hold a live voice conversation (local LLM + streaming
    TTS), e.g. a bedtime-story reader in a parent's voice.
 9. **Watermarking and consent records** for every clone (sellable-product trust story).
+
+## 23. Accents and character styles (planned, 2026-12-12)
+
+User idea: pick a style (action-hero Austrian, offbeat New York drawl, British,
+Southern, Upper Midwest "Fargo", German, French). Vocaloom (a) rewrites the entry the
+way that character would say it and suggests extra in-character phrases, and (b) speaks
+it in the Persona's voice with that accent.
+
+- **Naming:** for a product we sell, style presets are archetypes, not real people's
+  names (right of publicity), and lines are original, not famous quotes:
+  "Action Hero (Austrian)", "Offbeat Drawl", "Upper Midwest", "Southern Charm",
+  "British (RP / Cockney)", "German", "French". On the personal build the user can
+  name his own presets whatever he likes.
+- **(a) Phrasing — easy, uses the existing LLM:** "Say it like…" rewrites the text in
+  the style (word choice, rhythm, pauses, idioms), with intensity Light/Medium/Full,
+  plus 3–5 suggested in-character lines to insert. Shown as an editable preview before
+  speaking. Works with every engine.
+- **(b) Accent on the user's own voice — the hard part:** zero-shot cloners copy the
+  accent of the reference, so asking for a different accent mostly does nothing.
+  Plan, in order:
+  1. Engines with style instructions (Qwen3-TTS instruct, OmniVoice instruct) where
+     they work with a cloned voice; measure which accents are believable.
+  2. **Accent transfer through speech-to-speech:** speak the line with an accented
+     designed/preset voice, then convert the timbre to the Persona (accent and timing
+     from the source, voice from you). Shares the speech-to-speech engine on the
+     roadmap, so build that first.
+  3. Accent-labelled reference packs: a few short samples of the user doing the
+     accent themselves, kept as a Style (singing-style exclusion already exists).
+- **UI:** a Style chip next to Delivery in the generate box; per-line in Scenes.
+
+## 24. Support desk (planned, shared across apps)
+
+See `docs/plans/SUPPORT_DESK.md`. A separate service, not part of Vocaloom, so
+Dreamwake and future apps share it.
