@@ -165,6 +165,7 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
 
   // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
   async function acceptSampleFile(file: File, natural: boolean = samplePrep.keepNatural) {
+    form.setValue('referenceText', '');
     const prepared = await samplePrep.prepare(file, profile?.language, (text) => {
       // Transcript arrived after the Whisper model finished downloading.
       if (!form.getValues('referenceText')?.trim()) {
@@ -301,6 +302,9 @@ export function SampleUpload({ profileId, open, onOpenChange }: SampleUploadProp
       cancelSystemRecording();
     }
     form.resetField('file');
+    // A cancelled take's transcript must not carry over to the next recording.
+    form.setValue('referenceText', '');
+    form.clearErrors('referenceText');
     samplePrep.reset();
     cleanupAudio();
   }

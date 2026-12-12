@@ -427,6 +427,7 @@ export function ProfileForm() {
   }, [presetVoices, selectedPresetVoiceId]);
   // Trim a new sample to its cleanest stretch and pre-fill the matching transcript.
   async function acceptSampleFile(file: File, natural: boolean = samplePrep.keepNatural) {
+    form.setValue('referenceText', '');
     setExistingMatch(null);
     const prepared = await samplePrep.prepare(file, form.getValues('language'), (text) => {
       // Transcript arrived after the Whisper model finished downloading.
@@ -513,6 +514,9 @@ export function ProfileForm() {
       cancelSystemRecording();
     }
     form.resetField('sampleFile');
+    // A cancelled take's transcript must not carry over to the next recording.
+    form.setValue('referenceText', '');
+    form.clearErrors('referenceText');
     samplePrep.reset();
     setExistingMatch(null);
     cleanupAudio();
