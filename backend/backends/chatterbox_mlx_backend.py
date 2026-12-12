@@ -21,6 +21,7 @@ from typing import ClassVar
 import numpy as np
 
 from . import CHATTERBOX_MLX_S3_TOKENIZER_REPO
+from .delivery import apply_delivery
 from .base import (
     combine_voice_prompts as _combine_voice_prompts,
     is_model_cached,
@@ -161,6 +162,8 @@ class ChatterboxMLXTTSBackend:
         if ref_audio and not Path(ref_audio).exists():
             logger.warning(f"Reference audio not found: {ref_audio}")
             ref_audio = None
+        # Per-Persona delivery (expressiveness / pacing / variation) overrides the defaults.
+        params = apply_delivery(self._DEFAULTS, voice_prompt.get("delivery"))
 
         def _generate_sync():
             import mlx.core as mx  # lazy: heavy import
@@ -185,7 +188,7 @@ class ChatterboxMLXTTSBackend:
                     ref_audio=ref_audio,
                     lang_code=language,
                     verbose=False,
-                    **self._DEFAULTS,
+                    **params,
                 )
             ]
             audio = np.concatenate(chunks).astype(np.float32) if chunks else np.zeros(0, dtype=np.float32)

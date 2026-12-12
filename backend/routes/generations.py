@@ -123,6 +123,7 @@ async def generate_speech(
         engine=engine,
         model_size=model_size if engine_has_model_sizes(engine) else None,
         source=resolved_source,
+        style=data.style,
     )
 
     task_manager.start_generation(
@@ -160,6 +161,7 @@ async def generate_speech(
             mode="generate",
             max_chunk_chars=data.max_chunk_chars,
             crossfade_ms=data.crossfade_ms,
+            style=data.style,
         )
     )
 
@@ -202,6 +204,7 @@ async def retry_generation(generation_id: str, db: Session = Depends(get_db)):
             seed=gen.seed,
             instruct=gen.instruct,
             mode="retry",
+            style=getattr(gen, "style", None),
         )
     )
 
@@ -246,6 +249,7 @@ async def regenerate_generation(generation_id: str, db: Session = Depends(get_db
             seed=gen.seed,
             instruct=gen.instruct,
             mode="regenerate",
+            style=getattr(gen, "style", None),
             version_id=version_id,
         )
     )
@@ -369,6 +373,7 @@ async def stream_speech(
         data.profile_id,
         db,
         engine=engine,
+        style=data.style,
     )
 
     from ..utils.chunked_tts import generate_chunked_for_engine
@@ -400,6 +405,10 @@ async def stream_speech(
         )
     finally:
         release_generation_memory(tts_model)
+
+    from ..services import voice_tuning
+
+    audio = voice_tuning.apply_for_profile(data.profile_id, engine, audio, sample_rate)
 
     effects_chain_config = None
     if data.effects_chain is not None:
@@ -437,6 +446,16 @@ async def stream_speech(
         media_type="audio/wav",
         headers={"Content-Disposition": 'attachment; filename="speech.wav"'},
     )
+
+
+@router.post("/text/normalize", response_model=models.TextNormalizeResponse)
+async def normalize_text_preview(data: models.TextNormalizeRequest):
+    """Return *text* as it will be spoken: numbers, money, dates, times and
+    abbreviations written out as words (English only)."""
+    from ..utils.text_normalize import normalize_text_for_speech
+
+    spoken = normalize_text_for_speech(data.text, data.language)
+    return models.TextNormalizeResponse(text=spoken, changed=spoken != data.text.strip())
 
 
 @router.post("/generate/import", response_model=models.GenerationResponse)

@@ -1,3 +1,4 @@
+import type { GenerationRequest } from '@/lib/api/types';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -33,6 +34,7 @@ const generationSchema = z.object({
     ])
     .optional(),
   personality: z.boolean().optional(),
+  style: z.string().optional(),
 });
 
 export type GenerationFormValues = z.infer<typeof generationSchema>;
@@ -162,6 +164,10 @@ export function useGenerationForm(options: UseGenerationFormOptions = {}) {
         engine,
         instruct: supportsInstruct ? data.instruct || undefined : undefined,
         personality: data.personality || undefined,
+        style:
+          data.style && data.style !== 'natural'
+            ? (data.style as GenerationRequest['style'])
+            : undefined,
         max_chunk_chars: maxChunkChars,
         crossfade_ms: crossfadeMs,
         normalize: normalizeAudio,
@@ -180,6 +186,7 @@ export function useGenerationForm(options: UseGenerationFormOptions = {}) {
         instruct: '',
         engine: data.engine,
         personality: data.personality,
+        style: data.style,
       });
       options.onSuccess?.(result.id);
     } catch (error) {

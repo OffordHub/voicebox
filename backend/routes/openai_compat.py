@@ -384,6 +384,10 @@ async def _create_speech(request: Request, db: Session) -> Response:
     finally:
         release_generation_memory(tts_model)
 
+    from ..services import voice_tuning
+
+    audio = voice_tuning.apply_for_profile(str(profile.id), engine, audio, sample_rate)
+
     if profile.effects_chain:
         import json
 

@@ -25,6 +25,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { SampleList } from '@/components/VoiceProfiles/SampleList';
+import { VoiceTuningPanel } from './VoiceTuningPanel';
 import { apiClient } from '@/lib/api/client';
 import type { EffectConfig } from '@/lib/api/types';
 import { LANGUAGE_CODES, LANGUAGE_OPTIONS, type LanguageCode } from '@/lib/constants/languages';
@@ -346,6 +347,17 @@ export function VoiceInspector({ profileId }: VoiceInspectorProps) {
                 </Button>
               )}
             </div>
+
+            {/* Likeness Lab: best model + automatic corrections */}
+            {profile && (profile.voice_type ?? 'cloned') === 'cloned' && (
+              <div className="px-5 pb-2">
+                <VoiceTuningPanel
+                  profileId={profileId}
+                  profileName={profile.name}
+                  defaultEngine={profile.default_engine}
+                />
+              </div>
+            )}
 
             {/* Samples */}
             <div className="px-5 pb-5">

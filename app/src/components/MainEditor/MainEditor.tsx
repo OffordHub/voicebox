@@ -1,8 +1,8 @@
 import { Sparkles, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HomeRow } from '@/components/Home/HomeRow';
 import { FloatingGenerateBox } from '@/components/Generation/FloatingGenerateBox';
-import { HistoryTable } from '@/components/History/HistoryTable';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -78,47 +78,43 @@ export function MainEditor() {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-6 h-full min-h-0 overflow-hidden relative">
+    <div className="grid grid-cols-1 h-full min-h-0 overflow-hidden relative max-w-3xl w-full">
       <div className="flex flex-col min-h-0 overflow-hidden relative lg:overflow-hidden">
-        <div className="absolute top-0 left-0 right-0 h-16 bg-gradient-to-b from-background to-transparent z-0 pointer-events-none" />
-
-        <div className="absolute top-0 left-0 right-0 z-10">
-          <div className="flex items-center justify-between mb-4 px-1">
-            <h2 className="text-2xl font-bold">Voicebox</h2>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={handleImportClick}>
-                <Upload className="mr-2 h-4 w-4" />
-                {t('main.importVoice')}
-              </Button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".voicebox.zip"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-              <Button onClick={() => setDialogOpen(true)}>
-                <Sparkles className="mr-2 h-4 w-4" />
-                {t('main.createVoice')}
-              </Button>
-            </div>
-          </div>
-        </div>
-
         <div
           ref={scrollRef}
-          className={cn('flex-1 min-h-0 overflow-y-auto pt-14 pb-4', isPlayerVisible && 'lg:pb-32')}
+          className={cn('flex-1 min-h-0 overflow-y-auto pt-1 pb-4', isPlayerVisible && 'lg:pb-32')}
         >
           <div className="flex flex-col gap-6">
+            <HomeRow />
+            <div className="flex items-center justify-between px-1 -mb-3">
+              <h2 className="text-xl font-semibold">Personas</h2>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={handleImportClick}
+                  aria-label={t('main.importVoice')}
+                >
+                  <Upload className="sm:mr-2 h-4 w-4" />
+                  <span className="hidden sm:inline">{t('main.importVoice')}</span>
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".voicebox.zip"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <Button onClick={() => setDialogOpen(true)} aria-label={t('main.createVoice')}>
+                  <Sparkles className="sm:mr-2 h-4 w-4" />
+                  <span className="hidden sm:inline">{t('main.createVoice')}</span>
+                </Button>
+              </div>
+            </div>
             <div className="shrink-0 flex flex-col">
               <ProfileList />
             </div>
           </div>
         </div>
-      </div>
-
-      <div className="flex flex-col min-h-0 overflow-hidden">
-        <HistoryTable />
       </div>
 
       <FloatingGenerateBox isPlayerOpen={!!audioUrl} />

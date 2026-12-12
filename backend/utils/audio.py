@@ -243,6 +243,7 @@ def preprocess_reference_audio(
     peak_target: float = 0.95,
     trim_top_db: float = 40.0,
     edge_padding_ms: int = 100,
+    tail_padding_ms: int = 400,
 ) -> np.ndarray:
     """
     Clean up a reference-audio sample before validation/storage.
@@ -267,6 +268,10 @@ def preprocess_reference_audio(
             *only if* trimming shortened the waveform, so TTS engines have a
             brief silence to anchor on without ever making the output longer
             than the input.
+        tail_padding_ms: Milliseconds of silence to keep at the end, under the
+            same rule. Longer than the leading pad because zero-shot cloners
+            that continue from the reference (Qwen3-TTS) otherwise run on from
+            the sample's last word into the requested text.
 
     Returns:
         Preprocessed audio array (float32).
@@ -278,16 +283,16 @@ def preprocess_reference_audio(
 
     audio = audio - float(np.mean(audio))
 
-    trimmed, _ = librosa.effects.trim(audio, top_db=trim_top_db)
+    trimmed, (start, end) = librosa.effects.trim(audio, top_db=trim_top_db)
     if 0 < trimmed.size < audio.size:
-        pad_each = int(sample_rate * edge_padding_ms / 1000)
         # Never pad past the original length — for near-max-duration uploads
         # an unconditional pad would push them over the 30 s ceiling and
-        # trigger a spurious "too long" rejection.
-        headroom = (audio.size - trimmed.size) // 2
-        pad = min(pad_each, max(headroom, 0))
-        if pad > 0:
-            trimmed = np.pad(trimmed, (pad, pad), mode="constant")
+        # trigger a spurious "too long" rejection. Each edge gets back at most
+        # the silence that was trimmed from it.
+        lead = min(int(sample_rate * edge_padding_ms / 1000), int(start))
+        tail = min(int(sample_rate * tail_padding_ms / 1000), int(audio.size - end))
+        if lead > 0 or tail > 0:
+            trimmed = np.pad(trimmed, (max(lead, 0), max(tail, 0)), mode="constant")
         audio = trimmed
 
     peak = float(np.abs(audio).max())

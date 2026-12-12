@@ -76,11 +76,16 @@ export function useAddSample() {
       profileId,
       file,
       referenceText,
+      confirmedByUser,
+      style,
     }: {
       profileId: string;
       file: File;
       referenceText: string;
-    }) => apiClient.addProfileSample(profileId, file, referenceText),
+      /** Kept although the voiceprint check said it didn't match. */
+      confirmedByUser?: boolean;
+      style?: string;
+    }) => apiClient.addProfileSample(profileId, file, referenceText, confirmedByUser, style),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: ['profiles', variables.profileId, 'samples'],
@@ -107,8 +112,17 @@ export function useUpdateSample() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ sampleId, referenceText }: { sampleId: string; referenceText: string }) =>
-      apiClient.updateProfileSample(sampleId, referenceText),
+    mutationFn: ({
+      sampleId,
+      referenceText,
+      style,
+      enabled,
+    }: {
+      sampleId: string;
+      referenceText?: string;
+      style?: string;
+      enabled?: boolean;
+    }) => apiClient.updateProfileSample(sampleId, referenceText, style, enabled),
     onSuccess: (data) => {
       queryClient.invalidateQueries({
         queryKey: ['profiles', data.profile_id, 'samples'],
@@ -182,5 +196,15 @@ export function useDeleteAvatar() {
         queryKey: ['profiles', profileId],
       });
     },
+  });
+}
+
+/** How well each sample fits the rest of the profile (voiceprint comparison). */
+export function useSampleConsistency(profileId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['profiles', profileId, 'samples', 'consistency'],
+    queryFn: () => apiClient.getSampleConsistency(profileId as string),
+    enabled: !!profileId,
+    staleTime: 60_000,
   });
 }

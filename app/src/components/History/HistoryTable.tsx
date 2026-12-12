@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Play,
   RotateCcw,
+  Sparkles,
   Square,
   Star,
   Trash2,
@@ -18,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AudioBars } from '@/components/AudioBars';
 import { EffectsChainEditor } from '@/components/Effects/EffectsChainEditor';
+import { LikenessDialog } from '@/components/History/LikenessDialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -103,6 +105,7 @@ export function HistoryTable() {
   const deleteGeneration = useDeleteGeneration();
   const clearFailed = useClearFailedGenerations();
   const [clearFailedDialogOpen, setClearFailedDialogOpen] = useState(false);
+  const [likenessId, setLikenessId] = useState<string | null>(null);
   const exportGeneration = useExportGeneration();
   const exportGenerationAudio = useExportGenerationAudio();
   const importGeneration = useImportGeneration();
@@ -686,6 +689,10 @@ export function HistoryTable() {
                               <FileArchive className="mr-2 h-4 w-4" />
                               {t('history.actions.exportPackage')}
                             </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setLikenessId(gen.id)}>
+                              <Sparkles className="mr-2 h-4 w-4" />
+                              {t('likeness.menu', { name: gen.profile_name })}
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleApplyEffects(gen.id)}>
                               <Wand2 className="mr-2 h-4 w-4" />
                               {t('history.actions.applyEffects')}
@@ -787,6 +794,11 @@ export function HistoryTable() {
           </div>
         </>
       )}
+
+      <LikenessDialog
+        generationId={likenessId}
+        onOpenChange={(open) => !open && setLikenessId(null)}
+      />
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent>

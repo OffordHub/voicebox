@@ -16,6 +16,8 @@ from typing import List, Tuple
 
 import numpy as np
 
+from .text_normalize import normalize_text_for_speech
+
 logger = logging.getLogger("voicebox.chunked-tts")
 
 # Default chunk size in characters.  Can be overridden per-request via
@@ -259,6 +261,22 @@ def concatenate_audio_chunks(
     return result
 
 
+def _text_normalization_enabled() -> bool:
+    """Read the persisted ``normalize_text`` generation setting (default on)."""
+    try:
+        from ..database import get_db
+        from ..services.settings import get_generation_settings
+
+        db = next(get_db())
+        try:
+            return bool(getattr(get_generation_settings(db), "normalize_text", True))
+        finally:
+            db.close()
+    except Exception:  # settings unavailable (e.g. tests, early startup)
+        logger.debug("Text normalization setting unavailable; defaulting to on", exc_info=True)
+        return True
+
+
 async def generate_chunked(
     backend,
     text: str,
@@ -271,6 +289,7 @@ async def generate_chunked(
     trim_fn=None,
     runaway_detector=None,
     chunk_measure: ChunkMeasure = len,
+    normalize_text: bool | None = None,
 ) -> tuple[np.ndarray, int]:
     """Generate audio with automatic chunking for long text.
 
@@ -304,6 +323,10 @@ async def generate_chunked(
         unstable output, the affected text is split in half and retried.
     chunk_measure : callable
         Function used to measure text against ``max_chunk_chars``.
+    normalize_text : bool | None
+        Spell out numbers, money, dates, times and abbreviations before
+        chunking (English only). ``None`` uses the persisted generation
+        setting, which defaults to on.
 
     Returns
     -------
@@ -379,6 +402,11 @@ async def generate_chunked(
             chunk_audio = trim_fn(chunk_audio, chunk_sr)
         return np.asarray(chunk_audio, dtype=np.float32), chunk_sr
 
+    if normalize_text is None:
+        normalize_text = _text_normalization_enabled()
+    if normalize_text:
+        text = normalize_text_for_speech(text, language)
+
     chunks = split_text_into_chunks(text, max_chunk_chars, measure=chunk_measure)
 
     if not chunks:
@@ -436,6 +464,7 @@ async def generate_chunked_for_engine(
     crossfade_ms: int = 50,
     trim_fn=None,
     runaway_detector=None,
+    normalize_text: bool | None = None,
 ) -> Tuple[np.ndarray, int]:
     """Generate audio using the chunk measurement policy for *engine*."""
     return await generate_chunked(
@@ -450,4 +479,5 @@ async def generate_chunked_for_engine(
         trim_fn=trim_fn,
         runaway_detector=runaway_detector,
         chunk_measure=chunk_measure_for_engine(engine),
+        normalize_text=normalize_text,
     )

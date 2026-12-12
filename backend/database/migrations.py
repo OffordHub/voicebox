@@ -43,6 +43,8 @@ def run_migrations(engine) -> None:
     _migrate_generation_versions(engine, inspector, tables)
     _migrate_capture_settings(engine, inspector, tables)
     _migrate_mcp_bindings(engine, inspector, tables)
+    _migrate_generation_settings(engine, inspector, tables)
+    _migrate_profile_samples(engine, inspector, tables)
     _normalize_storage_paths(engine, tables)
     _migrate_add_indexes(engine, tables)
 
@@ -143,6 +145,10 @@ def _migrate_profiles(engine, inspector, tables: set[str]) -> None:
     if "profiles" not in tables:
         return
     columns = _get_columns(inspector, "profiles")
+    if "voice_tuning" not in columns:
+        _add_column(engine, "profiles", "voice_tuning TEXT", "voice_tuning")
+    if "sort_order" not in columns:
+        _add_column(engine, "profiles", "sort_order INTEGER", "sort_order")
     if "avatar_path" not in columns:
         _add_column(engine, "profiles", "avatar_path VARCHAR", "avatar_path")
     if "effects_chain" not in columns:
@@ -185,6 +191,8 @@ def _migrate_generations(engine, inspector, tables: set[str]) -> None:
             "source VARCHAR NOT NULL DEFAULT 'manual'",
             "source",
         )
+    if "style" not in columns:
+        _add_column(engine, "generations", "style VARCHAR", "style")
 
 
 def _migrate_effect_presets(engine, inspector, tables: set[str]) -> None:
@@ -265,6 +273,32 @@ def _migrate_capture_settings(engine, inspector, tables: set[str]) -> None:
             "custom_llm_api_key VARCHAR",
             "custom_llm_api_key",
         )
+
+
+def _migrate_profile_samples(engine, inspector, tables: set[str]) -> None:
+    if "profile_samples" not in tables:
+        return
+    columns = _get_columns(inspector, "profile_samples")
+    if "voiceprint" not in columns:
+        _add_column(engine, "profile_samples", "voiceprint TEXT", "voiceprint")
+    if "voiceprint_model" not in columns:
+        _add_column(engine, "profile_samples", "voiceprint_model VARCHAR", "voiceprint_model")
+    if "confirmed_by_user" not in columns:
+        _add_column(
+            engine, "profile_samples", "confirmed_by_user BOOLEAN NOT NULL DEFAULT 0", "confirmed_by_user"
+        )
+    if "style" not in columns:
+        _add_column(engine, "profile_samples", "style VARCHAR", "style")
+    if "enabled" not in columns:
+        _add_column(engine, "profile_samples", "enabled BOOLEAN NOT NULL DEFAULT 1", "enabled")
+
+
+def _migrate_generation_settings(engine, inspector, tables: set[str]) -> None:
+    if "generation_settings" not in tables:
+        return
+    columns = _get_columns(inspector, "generation_settings")
+    if "normalize_text" not in columns:
+        _add_column(engine, "generation_settings", "normalize_text BOOLEAN NOT NULL DEFAULT 1", "normalize_text")
 
 
 def _migrate_mcp_bindings(engine, inspector, tables: set[str]) -> None:

@@ -20,7 +20,8 @@
     "audio": "오디오",
     "models": "모델",
     "settings": "설정",
-    "updateBadge": "업데이트"
+    "updateBadge": "업데이트",
+    "translate": "번역"
   },
   "captures": {
     "title": "캡처",

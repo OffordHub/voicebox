@@ -102,6 +102,7 @@ async def create_generation(
     engine: Optional[str] = "qwen",
     model_size: Optional[str] = None,
     source: GenerationSource = "manual",
+    style: Optional[str] = None,
 ) -> GenerationResponse:
     """
     Create a new generation history entry.
@@ -138,6 +139,7 @@ async def create_generation(
         instruct=instruct,
         engine=engine,
         model_size=model_size,
+        style=style,
         status=status,
         source=source,
         created_at=datetime.now(UTC),

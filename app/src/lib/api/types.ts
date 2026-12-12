@@ -1,3 +1,4 @@
+import type { SampleStyle } from '@/lib/constants/sampleStyles';
 // API Types matching backend Pydantic models
 import type { LanguageCode } from '@/lib/constants/languages';
 
@@ -57,6 +58,10 @@ export interface ProfileSampleResponse {
   profile_id: string;
   audio_path: string;
   reference_text: string;
+  confirmed_by_user?: boolean;
+  style?: SampleStyle | null;
+  /** "Use for cloning" switch; false leaves the sample out without deleting it. */
+  enabled?: boolean;
 }
 
 export interface EffectConfig {
@@ -82,6 +87,8 @@ export interface GenerationRequest {
     | 'kokoro'
     | 'omnivoice';
   instruct?: string;
+  /** Clone from the profile's samples tagged with this style. */
+  style?: SampleStyle;
   /** When true and the profile has a personality prompt, input text is rewritten in-character before TTS. */
   personality?: boolean;
   max_chunk_chars?: number;
@@ -268,10 +275,169 @@ export interface GenerationSettings {
   max_chunk_chars: number;
   crossfade_ms: number;
   normalize_audio: boolean;
+  normalize_text: boolean;
   autoplay_on_generate: boolean;
 }
 
 export type GenerationSettingsUpdate = Partial<GenerationSettings>;
+
+export interface LikenessModelOption {
+  key: string;
+  engine: string;
+  model_size: string;
+  label: string;
+  downloaded: boolean;
+}
+
+export interface LikenessCompareTake {
+  index: number;
+  engine: string;
+  model_size: string;
+  label: string;
+  seed: number;
+  status: 'queued' | 'generating' | 'done' | 'failed' | 'cancelled';
+  score: number | null;
+  verdict: string | null;
+  similarity: number | null;
+  noticeable: string[];
+  error: string | null;
+  reference_mode: ReferenceMode | '';
+  is_benchmark: boolean;
+}
+
+export type ReferenceMode = 'all' | 'extended' | 'focused';
+
+export interface LikenessCompareJob {
+  id: string;
+  profile_id: string;
+  profile_name: string;
+  text: string;
+  style: string | null;
+  finished: boolean;
+  auto?: boolean;
+  takes: LikenessCompareTake[];
+  ranking: number[];
+  corrections?: Record<string, VoiceCorrection & { summary: string }> | null;
+}
+
+export interface VoiceCorrection {
+  pitch_semitones: number;
+  stretch: number;
+  takes: number;
+  updated?: number;
+}
+
+export interface VoiceTuning {
+  auto_correct: boolean;
+  auto_tuned: {
+    engine: string;
+    model_size: string;
+    label: string;
+    score: number;
+    ran_at: number;
+    applied?: boolean;
+  } | null;
+  corrections: Record<string, VoiceCorrection & { summary: string }>;
+  running: boolean;
+  running_auto: boolean;
+  reference_mode: ReferenceMode;
+  variant?: { parent_id: string; parent_name: string; pitch_semitones: number; stretch: number } | null;
+  delivery?: DeliverySettings | null;
+}
+
+/** Expressiveness / pacing / variation passed to the voice engine. */
+export interface DeliverySettings {
+  exaggeration?: number;
+  cfg_weight?: number;
+  temperature?: number;
+}
+
+export interface LikenessScore {
+  available: boolean;
+  score?: number | null;
+  verdict?: 'very close' | 'close' | 'somewhat like' | 'not much like' | null;
+  voiceprint_score?: number | null;
+  traits_score?: number | null;
+  similarity?: number | null;
+  self_similarity?: number | null;
+  sample_count?: number | null;
+}
+
+export interface VoiceDifference {
+  key: string;
+  label: string;
+  real: number;
+  generated: number;
+  delta: number;
+  unit: string;
+  noticeable: boolean;
+  direction: string;
+  summary: string;
+}
+
+export interface LikenessResponse {
+  generation_id: string;
+  profile_id: string;
+  profile_name: string;
+  engine?: string | null;
+  likeness: LikenessScore;
+  real: Record<string, number | null> | null;
+  generated: Record<string, number | null>;
+  differences: VoiceDifference[];
+  tips: string[];
+}
+
+export interface VoiceprintMatch {
+  profile_id: string;
+  name: string;
+  similarity: number | null;
+  verdict: 'match' | 'different' | 'mismatch' | 'new';
+  sample_count: number;
+  confidence: 'low' | 'medium' | 'high';
+}
+
+export interface VoiceprintCheckResponse {
+  available: boolean;
+  profile: VoiceprintMatch | null;
+  suggestion: VoiceprintMatch | null;
+  matches: VoiceprintMatch[];
+}
+
+export interface SampleConsistencyItem {
+  sample_id: string;
+  similarity: number | null;
+  /** Average similarity to the Persona's other samples (0-1). */
+  fit?: number | null;
+  /** The sample least like the others, when it stands apart. */
+  least_like_others?: boolean;
+  verdict: 'match' | 'different' | 'mismatch' | 'new';
+  confirmed_by_user: boolean;
+}
+
+export interface SampleConsistencyResponse {
+  available: boolean;
+  samples: SampleConsistencyItem[];
+}
+
+export interface SamplePrepareResponse {
+  audio_base64: string;
+  mime_type: string;
+  transcript: string | null;
+  transcript_status: 'ok' | 'downloading' | 'failed' | 'skipped';
+  original_seconds: number;
+  kept_seconds: number;
+  start_seconds: number;
+  end_seconds: number;
+  trimmed: boolean;
+  notes: string[];
+  noise_reduced?: boolean;
+  snr_db?: number | null;
+}
+
+export interface TextNormalizeResponse {
+  text: string;
+  changed: boolean;
+}
 
 export interface TranscriptionRequest {
   language?: LanguageCode;
@@ -589,4 +755,53 @@ export interface CloudStatus {
   key_prefix: string | null;
   connected_at: string | null;
   dashboard_url: string;
+}
+
+// ── Translate / Dub ──────────────────────────────────────────────────────
+
+export type DubStatus = 'analyzing' | 'review' | 'synthesizing' | 'done' | 'failed';
+
+export interface DubSegment {
+  index: number;
+  start: number;
+  end: number;
+  speaker: number;
+  text: string;
+  translation: string;
+  status: 'pending' | 'done' | 'failed';
+  placed_start: number | null;
+  placed_end: number | null;
+  speedup: number | null;
+  error: string | null;
+}
+
+export interface DubJob {
+  id: string;
+  filename: string;
+  source_language: string | null;
+  target_language: string;
+  created: number;
+  status: DubStatus;
+  stage: string;
+  progress: number;
+  error: string | null;
+  has_video: boolean;
+  duration: number;
+  segments: DubSegment[];
+  speakers: string[];
+  speaker_profiles: Record<string, string>;
+  engine: string | null;
+  original_volume: number;
+  outputs: Partial<Record<'audio' | 'video' | 'srt_original' | 'srt_translated', string>>;
+}
+
+export interface DubLanguages {
+  languages: { code: string; name: string }[];
+  engines: Record<string, string[]>;
+}
+
+export interface DubUpdate {
+  segments?: { index: number; text?: string; translation?: string; speaker?: number }[];
+  speaker_profiles?: Record<string, string>;
+  speakers?: string[];
 }

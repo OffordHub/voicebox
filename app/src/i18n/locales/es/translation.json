@@ -20,7 +20,8 @@
     "audio": "Audio",
     "models": "Modelos",
     "settings": "Ajustes",
-    "updateBadge": "Actualizar"
+    "updateBadge": "Actualizar",
+    "translate": "Traducir"
   },
   "captures": {
     "title": "Capturas",

@@ -20,7 +20,8 @@
     "audio": "オーディオ",
     "models": "モデル",
     "settings": "設定",
-    "updateBadge": "更新"
+    "updateBadge": "更新",
+    "translate": "翻訳"
   },
   "captures": {
     "title": "キャプチャ",

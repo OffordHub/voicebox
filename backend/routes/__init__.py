@@ -26,6 +26,8 @@ def register_routers(app: FastAPI) -> None:
     from .events import router as events_router
     from .cloud import router as cloud_router
     from .openai_compat import router as openai_compat_router
+    from .likeness import router as likeness_router
+    from .dubbing import router as dubbing_router
 
     app.include_router(health_router)
     app.include_router(profiles_router)
@@ -48,3 +50,5 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(events_router)
     app.include_router(cloud_router)
     app.include_router(openai_compat_router)
+    app.include_router(likeness_router)
+    app.include_router(dubbing_router)

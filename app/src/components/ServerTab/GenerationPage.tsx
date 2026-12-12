@@ -17,6 +17,7 @@ export function GenerationPage() {
   const persistedMaxChunkChars = settings?.max_chunk_chars ?? 800;
   const persistedCrossfadeMs = settings?.crossfade_ms ?? 50;
   const normalizeAudio = settings?.normalize_audio ?? true;
+  const normalizeText = settings?.normalize_text ?? true;
   const autoplayOnGenerate = settings?.autoplay_on_generate ?? true;
   // Slider mirrors persist on commit (pointer-up / keyboard-release) only —
   // onValueChange would fire a PATCH for every pointer-move pixel and round-
@@ -112,6 +113,19 @@ export function GenerationPage() {
               id="normalizeAudio"
               checked={normalizeAudio}
               onCheckedChange={(v) => update({ normalize_audio: v })}
+            />
+          }
+        />
+
+        <SettingRow
+          title={t('settings.generation.normalizeText.title')}
+          description={t('settings.generation.normalizeText.description')}
+          htmlFor="normalizeText"
+          action={
+            <Toggle
+              id="normalizeText"
+              checked={normalizeText}
+              onCheckedChange={(v) => update({ normalize_text: v })}
             />
           }
         />

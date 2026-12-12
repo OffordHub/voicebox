@@ -20,7 +20,9 @@
     "audio": "Audio",
     "models": "Models",
     "settings": "Settings",
-    "updateBadge": "Update"
+    "updateBadge": "Update",
+    "history": "History",
+    "translate": "Translate"
   },
   "captures": {
     "title": "Captures",
@@ -349,7 +351,7 @@
   },
   "audioSample": {
     "chooseFile": "Choose File",
-    "uploadHint": "Click to choose a file or drag and drop. Maximum duration: 30 seconds.",
+    "uploadHint": "Click to choose a file or drag and drop. The cleanest 10–20 seconds are kept automatically.",
     "fileUploaded": "File uploaded",
     "fileLabel": "File: {{name}}",
     "play": "Play",
@@ -358,13 +360,13 @@
     "transcribing": "Transcribing…",
     "remove": "Remove",
     "startRecording": "Start Recording",
-    "recordHint": "Click to start recording. Maximum duration: 30 seconds.",
+    "recordHint": "Click to start recording. Speak naturally for up to 45 seconds; the cleanest 10–20 seconds are kept automatically.",
     "stopRecording": "Stop Recording",
     "remaining": "{{time}} remaining",
     "recordingComplete": "Recording complete",
     "recordAgain": "Record Again",
     "startCapture": "Start Capture",
-    "systemHint": "Capture audio from your system. Maximum duration: 30 seconds.",
+    "systemHint": "Capture audio from your system for up to 45 seconds; the cleanest 10–20 seconds are kept automatically.",
     "stopCapture": "Stop Capture",
     "captureComplete": "Capture complete",
     "captureAgain": "Capture Again"
@@ -381,7 +383,7 @@
     "editTranscription": "Edit transcription",
     "deleteSample": "Delete sample",
     "addSample": "Add Sample",
-    "note": "Note: A single 30-second sample is the sweet spot. Quality may decrease with multiple samples. In a future update samples might be interchangeable and tagged for varying styles of the same voice.",
+    "note": "Tip: Every sample switched on is used for cloning, so one odd sample can pull the whole voice off. Check the Fit scores, and delete or switch off any sample that sounds unlike the rest. Tag samples by style (calm, excited, silly…) so styled lines use matching samples.",
     "deleteDialog": {
       "title": "Delete Sample",
       "description": "Are you sure you want to delete this audio sample? This action cannot be undone.",
@@ -402,7 +404,12 @@
       "updatedDescription": "Reference text has been updated successfully.",
       "updateFailed": "Update failed",
       "updateFailedFallback": "Failed to update sample"
-    }
+    },
+    "fit": "Fit {{pct}}%",
+    "fitTitle": "How closely this sample matches your other samples",
+    "leastLike": "Least like your other samples. Listen to it, then delete it or switch it off.",
+    "useForCloning": "Use for cloning",
+    "notUsed": "not used for cloning"
   },
   "profiles": {
     "card": {
@@ -412,7 +419,11 @@
       "edit": "Edit profile",
       "delete": "Delete profile",
       "selectLabel": "{{name}}, {{language}}. Select as voice for generation.",
-      "selectLabelSelected": "{{name}}, {{language}}. Selected as voice for generation."
+      "selectLabelSelected": "{{name}}, {{language}}. Selected as voice for generation.",
+      "editVoice": "Edit {{name}}'s voice",
+      "useInStory": "Use {{name}} in a story",
+      "createCharacter": "Create a character from {{name}}'s voice",
+      "reorder": "Drag to move {{name}}"
     },
     "list": {
       "errorLoading": "Error loading profiles: {{message}}",
@@ -714,6 +725,7 @@
       "selectFirst": "Select a voice profile first",
       "unsupportedProfile": "This voice profile can't be used with the selected model"
     },
+    "spokenAs": "Spoken as:",
     "instruct": {
       "show": "Show delivery instructions",
       "hide": "Hide delivery instructions",
@@ -872,6 +884,10 @@
       "normalize": {
         "title": "Normalize audio",
         "description": "Adjusts output volume to a consistent level across generations."
+      },
+      "normalizeText": {
+        "title": "Spell out numbers and abbreviations",
+        "description": "Reads $1,250.99, 4:15 PM, March 3rd and Dr. as words so every engine pronounces them correctly. English only."
       },
       "autoplay": {
         "title": "Autoplay on generate",
@@ -1328,5 +1344,186 @@
     "retry": "Try again",
     "retrying": "Trying…",
     "openSettings": "Open privacy settings"
+  },
+  "samplePrep": {
+    "preparing": "Finding the cleanest part of your recording and transcribing it…",
+    "kept": "Kept the best {{kept}} s of {{original}} s.",
+    "keptAll": "Kept all {{kept}} s of your recording.",
+    "reviewTranscript": "Check that the transcript matches exactly what's said in the clip, then save. Any mismatch can make the voice say extra words.",
+    "whisperDownloading": "The transcription model is downloading for the first time. The transcript will fill in here automatically when it's ready (a minute or two), or you can type it yourself.",
+    "typeTranscript": "Type exactly what's said in the clip before saving.",
+    "failed": "Couldn't trim this recording automatically. Recordings over 30 seconds can't be saved untrimmed, so please try again or record a shorter take.",
+    "keepNatural": "Keep my natural pauses",
+    "keepNaturalHint": "Uses up to 30 seconds of the recording with your pauses left in. Turn off to trim to the cleanest 10–20 seconds."
+  },
+  "voiceCheck": {
+    "mismatchTitle": "This doesn't sound like {{name}}",
+    "betterMatchTitle": "This sounds more like {{other}} than {{name}}",
+    "differentTitle": "This sounds a little different from {{name}}'s other samples",
+    "confirmDifferent": "It's {{name}}, add it (a different mood or voice adds range)",
+    "scores": "How closely it matches:",
+    "soundsLike": "It sounds most like {{name}}. Where should this sample go?",
+    "noOtherMatch": "It doesn't match any of your other Personas either. Where should this sample go?",
+    "addToOther": "Add it to {{name}} instead",
+    "createNew": "Create a new Persona from it",
+    "confirm": "Yes, this is {{name}}, continue",
+    "confirmHint": "Children and people doing voices can vary a lot. Confirming teaches the Persona that this is them too.",
+    "addedTo": "Sample added to {{name}}",
+    "differentNote": "It sounds a little different from {{name}}'s other samples, which can add useful range.",
+    "existingMatch": "This sounds like {{name}}, who already has a Persona.",
+    "keepCreating": "Keep creating a new Persona",
+    "badgeMismatch": "Sounds like a different person from the other samples. Check it, or remove it.",
+    "badgeDifferent": "Sounds a little different from the other samples.",
+    "badgeConfirmed": "Sounds different, but you confirmed it's the same person."
+  },
+  "sampleStyle": {
+    "label": "Style",
+    "hint": "How this sample sounds. Lines generated in a style are cloned from samples with the same style.",
+    "generateHint": "Clone from this Persona's samples in this style",
+    "singingNote": "Singing samples aren't used for speech. They're kept for measuring vocal range.",
+    "styles": {
+      "natural": "Natural",
+      "calm": "Calm",
+      "happy": "Happy",
+      "excited": "Excited",
+      "curious": "Curious",
+      "serious": "Serious",
+      "sad": "Sad",
+      "silly": "Silly",
+      "whisper": "Whisper",
+      "singing": "Singing"
+    }
+  },
+  "likeness": {
+    "menu": "How much like {{name}}?",
+    "title": "How much like {{name}}?",
+    "titleGeneric": "Likeness",
+    "description": "Compares this clip with the Persona's real recordings: an overall voiceprint score, then trait by trait.",
+    "loading": "Analyzing the clip and the real recordings…",
+    "scoreExplain_one": "The voiceprint part is 100% when the clip is as close as your own recordings are to each other. Based on {{count}} sample. Add more for a steadier score.",
+    "scoreExplain_other": "The voiceprint part is 100% when the clip is as close as your own recordings are to each other. Based on {{count}} samples.",
+    "scoreUnavailable": "The likeness score needs the voiceprint model, which downloads automatically the first time it's online. The trait comparison below still works.",
+    "verdict": {
+      "very_close": "Very close to {{name}}",
+      "close": "Close to {{name}}",
+      "somewhat_like": "Somewhat like {{name}}",
+      "not_much_like": "Not much like {{name}}"
+    },
+    "trait": "Trait",
+    "clone": "Clone",
+    "traits": {
+      "pitch_hz": "Pitch",
+      "pitch_variation_st": "Pitch variation",
+      "speaking_rate_wps": "Speaking speed",
+      "brightness_hz": "Brightness",
+      "breathiness": "Breathiness",
+      "loudness_variation_db": "Loudness variation",
+      "pause_ratio": "Pauses"
+    },
+    "noSamples": "This Persona has no speech samples to compare with.",
+    "tipsTitle": "How to get closer",
+    "subscores": "Voiceprint {{voiceprint}}% · Pitch, speed & tone {{traits}}%"
+  },
+  "autoCompare": {
+    "open": "Find the best voice model for this voice",
+    "title": "Which voice model sounds most like {{name}}?",
+    "description": "Generates one sentence with each voice model and reference amount you tick, and ranks them by likeness. Nothing is added to your history.",
+    "sentence": "Test sentence",
+    "models": "Voice models to compare",
+    "modelsHint": "Only downloaded models can be compared. Download more on the Models page.",
+    "notDownloaded": "not downloaded",
+    "run_one": "Compare ({{count}} take)",
+    "run_other": "Compare ({{count}} takes)",
+    "progress": "Generating and scoring… {{done}} of {{total}} done",
+    "take": "take {{n}}",
+    "noDifferences": "No big differences from your real recordings",
+    "play": "Play",
+    "useThis": "Use this",
+    "applied": "{{model}} is now {{name}}'s default voice model",
+    "listenHint": "Scores are a guide. Listen to the top few and trust your ears (and your family's).",
+    "done": "Done (delete test clips)",
+    "stop": "Stop and delete test clips",
+    "startFailed": "Couldn't start the comparison",
+    "sentenceHint": "You don't need to say anything. Each voice model reads this sentence in {{name}}'s cloned voice, built from the samples already saved.",
+    "correctionsTitle": "Corrections saved",
+    "correctionsHint": "From now on, each model's output is nudged by these amounts to sound more like the real voice. You can switch this off in the Persona's Voice tuning panel.",
+    "referenceTitle": "Reference amounts to compare",
+    "referenceHint": "Each voice model is tried with each ticked amount. More samples often sounds more like the person.",
+    "benchmarkTitle": "Compare with an earlier clip (optional)",
+    "benchmarkNone": "No earlier clip",
+    "benchmarkHint": "Pick a clip that sounded right to you. It's scored and playable next to the new takes.",
+    "benchmarkLabel": "Your earlier clip",
+    "appliedReference": "Reference amount set to {{reference}}."
+  },
+  "voiceTuning": {
+    "title": "Voice tuning",
+    "autoRunning": "Finding the best voice model for {{name}} in the background…",
+    "best": "Best model: {{model}} ({{score}}%).",
+    "isDefault": "It's the default for this voice.",
+    "defaultIs": "Default is set to {{model}}.",
+    "notYet": "Not tuned yet. Run a comparison to find the voice model that sounds most like this person.",
+    "autoCorrect": "Automatically correct pitch and speed",
+    "compare": "Compare voice models",
+    "referenceTitle": "How much of the samples to clone from",
+    "referenceHint": "All samples copies the most of the voice (Voicebox's original behavior). Focused uses only the best ~10 seconds.",
+    "reference": {
+      "all": "All samples",
+      "extended": "Extended (~30 s)",
+      "focused": "Focused (best ~10 s)"
+    },
+    "referenceShort": {
+      "all": "all samples",
+      "extended": "~30 s",
+      "focused": "best 10 s"
+    },
+    "variant": "🎭 Character voice based on {{parent}}: pitch {{pitch}}, speed {{speed}}.",
+    "suggested": "Suggested model: {{model}} ({{score}}%).",
+    "useSuggestion": "Use it"
+  },
+  "character": {
+    "title": "Create a character from {{name}}'s voice",
+    "description": "A new voice built from {{name}}'s recordings, shifted in pitch and speed. Great for story characters.",
+    "defaultName": "{{name}} (character)",
+    "name": "Character name",
+    "pitch": "Pitch",
+    "pitchNormal": "same as original",
+    "semitones": "{{n}} semitones",
+    "deeper": "deeper",
+    "higher": "higher",
+    "speed": "Speed",
+    "speedNormal": "same as original",
+    "faster": "{{pct}}% faster",
+    "slower": "{{pct}}% slower",
+    "presets": {
+      "giant": "🧌 Giant",
+      "elder": "👴 Elder",
+      "hero": "🦸 Hero",
+      "kid": "🧒 Kid",
+      "elf": "🧝 Elf"
+    },
+    "hint": "You can create several characters from one voice. Each appears as its own Persona.",
+    "create": "Create character",
+    "created": "{{name}} created from {{parent}}'s voice",
+    "failed": "Couldn't create the character"
+  },
+  "delivery": {
+    "title": "Delivery: how this voice performs",
+    "exaggeration": "Expressiveness",
+    "cfg_weight": "Pacing",
+    "temperature": "Variation",
+    "flat": "flat",
+    "animated": "animated",
+    "loose": "loose, conversational",
+    "deliberate": "deliberate, punctuated",
+    "steady": "steady",
+    "varied": "varied",
+    "presets": {
+      "default": "Default",
+      "animated": "Animated",
+      "lively": "Very lively",
+      "calm": "Calm",
+      "natural": "Natural"
+    },
+    "hint": "Used by Chatterbox. Flat or down? Raise Expressiveness. Words landing too hard, or a slightly robotic sound? Try Natural, or raise Pacing a little."
   }
 }
